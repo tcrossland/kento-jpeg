@@ -5,8 +5,7 @@
 //!
 //! [`open`] checks a file's headers and gives the picture's size, and [`Jpeg::decode`] gives its pixels.
 //!
-//! So far it decodes sequential files, baseline and extended, that are grey, RGB, or YCbCr with the chroma at
-//! full size (4:4:4). Progressive files, smaller chroma and four channels are opened and then refused;
+//! So far it decodes sequential files, baseline and extended. Progressive files are opened and then refused;
 //! `docs/plans/decoder.md` is the plan.
 
 #![forbid(unsafe_code)]
@@ -20,6 +19,7 @@ mod header;
 mod huffman;
 mod idct;
 mod scan;
+mod upsample;
 
 pub use error::Error;
 pub use header::MOST_SCANS;
@@ -91,9 +91,8 @@ impl Jpeg<'_> {
     ///
     /// # Errors
     ///
-    /// - [`Error::NotRead`] if it is a JPEG of a kind that isn't decoded yet: progressive, with its chroma stored
-    ///   smaller than its luma, or with four channels; or if a marker after its first scan is one [`open`] doesn't
-    ///   read.
+    /// - [`Error::NotRead`] if it is progressive, which isn't decoded yet, or if a marker after its first scan is one
+    ///   [`open`] doesn't read.
     /// - [`Error::CutShort`] if the file ends inside a segment, if it has bytes after its end-of-image marker, or if
     ///   it ends before its scans have coded every coefficient of every channel.
     /// - [`Error::Damaged`] if the rest of the file breaks the format's rules:

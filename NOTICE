@@ -7,7 +7,8 @@ kento-jpeg decodes to the pixels libjpeg-turbo gives, so its inverse DCT, chroma
 repeat the fixed-point arithmetic of the Independent JPEG Group's software, as libjpeg-turbo carries it. That
 software's terms ask that its README accompany any source based on it: it is licences/README.ijg, unaltered.
 
-Two files here are translations into Rust of parts of libjpeg-turbo 3.2.2, changed to refuse values out of range:
+Three files here are translations into Rust of parts of libjpeg-turbo 3.2.2. The first is changed to refuse values
+out of range:
 
 src/idct.rs, from jpeg_idct_islow in src/jidctint.c:
   Copyright (C) 1991-1998, Thomas G. Lane.
@@ -20,5 +21,14 @@ src/colour.rs, from build_ycc_rgb_table in src/jdcolor.c and ycc_rgb_convert in 
   Copyright 2009 Pierre Ossman <ossman@cendio.se> for Cendio AB
   Copyright (C) 2009, 2011-2012, 2014-2015, 2022-2025, D. R. Commander.
   Copyright (C) 2013, Linaro Limited.
+
+src/upsample.rs, from h2v1_fancy_upsample, h1v2_fancy_upsample and h2v2_fancy_upsample in src/jdsample.c:
+  Copyright (C) 1991-1996, Thomas G. Lane.
+  Copyright 2009 Pierre Ossman <ossman@cendio.se> for Cendio AB
+  Copyright (C) 2010, 2015-2016, 2022, 2024-2026, D. R. Commander.
+  Copyright (C) 2015, Google, Inc.
+  Copyright (C) 2019-2020, Arm Limited.
+
+The CMYK and YCCK conversion in src/colour.rs gives the results of zune-jpeg 0.5.17's, and copies none of its code.
 
 The rest of the code was written for this crate, from the JPEG standard (ITU-T T.81).

@@ -1,7 +1,8 @@
 //! Rows of samples to rows of RGB.
 //!
 //! The YCbCr arithmetic is that of `build_ycc_rgb_table` in libjpeg-turbo 3.2.2's `src/jdcolor.c` and
-//! `ycc_rgb_convert` in its `src/jdcolext.c`: the same fixed-point constants and the same rounding.
+//! `ycc_rgb_convert` in its `src/jdcolext.c`: the same fixed-point constants and the same rounding. libjpeg-turbo
+//! gives no RGB for four channels, so CMYK and YCCK give what zune-jpeg 0.5.17 does.
 
 /// The bits after the binary point in the constants.
 const SCALE_BITS: u32 = 16;
@@ -36,6 +37,35 @@ pub(crate) fn from_ycbcr([luma, blue, red]: [&[u8]; 3], rgb: &mut [u8]) {
     }
 }
 
+/// Writes a row of cyan, magenta and yellow samples and one of black to `rgb`. Adobe's files store all four
+/// inverted, so a sample is how much light its ink lets through, and a colour's is its own times black's.
+pub(crate) fn from_cmyk(inks: [&[u8]; 3], black: &[u8], rgb: &mut [u8]) {
+    interleaved(inks, rgb);
+    darken(rgb, black);
+}
+
+/// Writes a row of luma, Cb and Cr samples and one of black to `rgb`. The first three convert to the inks as
+/// amounts, not inverted, so they are inverted to be what `from_cmyk` takes.
+pub(crate) fn from_ycck(channels: [&[u8]; 3], black: &[u8], rgb: &mut [u8]) {
+    from_ycbcr(channels, rgb);
+    for value in &mut *rgb {
+        *value = 255 - *value;
+    }
+    darken(rgb, black);
+}
+
+/// Multiplies each pixel by its black sample over 255, rounded to the nearest: `blinn_8x8` in zune-jpeg 0.5.17's
+/// `src/worker.rs` gives the same for every pair.
+fn darken(rgb: &mut [u8], black: &[u8]) {
+    for (pixel, &k) in rgb.as_chunks_mut::<3>().0.iter_mut().zip(black) {
+        *pixel = pixel.map(|value| times(value, k));
+    }
+}
+
+fn times(value: u8, k: u8) -> u8 {
+    ((u32::from(value) * u32::from(k) + 127) / 255) as u8
+}
+
 fn pixel_of(y: u8, cb: u8, cr: u8) -> [u8; 3] {
     let (y, cb, cr) = (i32::from(y), i32::from(cb) - 128, i32::from(cr) - 128);
     [
@@ -63,6 +93,26 @@ mod tests {
         assert_eq!(pixel_of(100, 0, 0), [0, 235, 0]);
         // a half rounds up, towards red: 1.402 × -1 = -1.402 is -1, and 0.71414 is 1
         assert_eq!(pixel_of(100, 128, 127), [99, 101, 100]);
+    }
+
+    #[test]
+    fn a_colour_times_black_rounds_as_the_second_oracle_does() {
+        // zune-jpeg 0.5.17's `blinn_8x8`, for every pair
+        for value in 0..=255u8 {
+            for k in 0..=255u8 {
+                let sum = u32::from(value) * u32::from(k) + 128;
+                assert_eq!(u32::from(times(value, k)), (sum + (sum >> 8)) >> 8);
+            }
+        }
+    }
+
+    #[test]
+    fn four_channels_are_inks_stored_inverted() {
+        let mut rgb = [0; 6];
+        from_cmyk([&[255, 200], &[0, 100], &[128, 50]], &[255, 51], &mut rgb);
+        assert_eq!(rgb, [255, 0, 128, 40, 20, 10]);
+        from_ycck([&[0, 155], &[128; 2], &[128; 2]], &[200, 51], &mut rgb);
+        assert_eq!(rgb, [200, 200, 200, 20, 20, 20]);
     }
 
     #[test]

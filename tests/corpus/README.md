@@ -13,8 +13,8 @@ to. The hashes are the reference: a change that moves one is a bug in the decode
   ("Unsupported color conversion request"). Theirs are the pixels zune-jpeg 0.5.17 gives with its vector code
   off, written by `KENTO_JPEG_BLESS=1 cargo test --test corpus`.
 
-zune-jpeg 0.5.17, vector code off, gave every hash in `expected.sha256` on 2026-12-21, and `tests/corpus.rs`
-holds it to them.
+zune-jpeg 0.5.17, vector code off, gave every hash in `expected.sha256` on 2026-12-21 but those of the `-tall`
+files, and `tests/corpus.rs` holds it to them.
 
 ## The picture
 
@@ -64,7 +64,8 @@ The `.scans` files are scan scripts for `cjpeg -scans`, each with a comment sayi
 It gives the same bytes each run. Each line of the script is a file and the switches that made it. By name:
 
 - **`444`, `422`, `420`, `440`:** the chroma layout, `cjpeg -sample` 1x1, 2x1, 2x2 and 1x2. `grey` is one channel,
-  and `rgb` is RGB stored as RGB, with an Adobe marker and no JFIF one.
+  and `rgb` is RGB stored as RGB, with an Adobe marker and no JFIF one. `rgb-420` has its green and blue at half
+  size, which are smoothed as chroma is.
 - **`-progressive`:** `cjpeg`'s default progressive scans, 10 for colour, 6 for grey and 14 for RGB.
 - **`-optimised`:** Huffman tables made for the file. **`-restart-…`:** restart markers every row of blocks, or
   every 1, 2, 3 or 5 blocks.
@@ -76,6 +77,9 @@ It gives the same bytes each run. Each line of the script is a file and the swit
 - **`-doubled`:** the same layout written with other sampling factors: 4:2:2 as `2x2,1x2,1x2`, 4:4:0 as
   `2x2,2x1,2x1`, 4:4:4 as `2x1,2x1,2x1`, and grey as `2x2`. Each decodes to the pixels of the file without the
   suffix.
+- **`-tall`:** luma four blocks tall in a unit: 4:4:0 as `1x4,1x2,1x2`, and 4:2:0 as `4x4,2x2,2x2` with a scan a
+  channel. `440-tall` decodes to the pixels of `440`. `420-tall` doesn't to those of `420`, since `cjpeg` stores
+  other chroma for it. zune-jpeg 0.5.17 gives other pixels for the first and refuses the second.
 - **A size first (`17x17-420`):** the small source of that size, in each layout, grey, and 4:2:0 progressive.
   libjpeg-turbo smooths 4:2:2 and 4:2:0 chroma only where it is stored more than two samples wide
   (`jinit_upsampler` in its `src/jdsample.c`), so the sizes 3, 4 and 5 fall each side of that.

@@ -5,8 +5,8 @@ page describes how the code is laid out and how each step keeps its output the s
 refuses, and why it exists, is in the [brief](brief.md). The rules every change must keep are under Invariants in
 [`CLAUDE.md`](../CLAUDE.md). The reasons behind the larger choices are in the [design decisions](design/README.md).
 
-Last updated 2026-12-21, with sequential files decoded where every channel is at full size: grey, RGB and YCbCr
-at 4:4:4. `decode` refuses the rest, as `NotRead`, until Stages 3 and 4 build them. This page gives
+Last updated 2026-12-21, with sequential files decoded. `decode` refuses progressive ones, as `NotRead`, until
+Stage 4 builds them. This page gives
 the design the [plan](plans/decoder.md) works to, and each section says which stage fills it in. A section marked
 *to come* has nothing to describe until then.
 
@@ -63,7 +63,7 @@ rest. A caller that wants to refuse a size in its own words reads `width` and `h
 | `huffman.rs` | Tables built from a DHT segment, and symbols decoded through them | 2 |
 | `scan.rs` | A scan's coefficients into blocks, sequential (Stage 2) and progressive (Stage 4) | 2, 4 |
 | `idct.rs` | A block of coefficients to 64 samples | 2 |
-| `colour.rs` | Planes to RGB; CMYK and YCCK in Stage 3 | 2, 3 |
+| `colour.rs` | Planes to RGB | 2, 3 |
 | `upsample.rs` | Chroma rows to full size | 3 |
 
 Each module's function is pure: it takes its inputs and returns its result or an `Error`, and holds no state
@@ -142,10 +142,10 @@ byte of the first scan's header, which says how many channels that scan holds:
 - every sample, a byte each, for a sequential file whose first scan holds fewer channels than the frame: each of
   its channels is in one scan, so the first holds them all or there are more to wait for;
 - the rows of samples held while a row of blocks is upsampled: for each channel, 8 rows a block down plus two
-  rows of context, each as wide as the channel's blocks. With one channel a row of blocks is one block tall;
+  rows of context, each as wide as the channel's blocks, and a row of each half-size
+  chroma channel at the picture's width. With one channel a row of blocks is one block tall;
   with several it is as many as the channel's vertical factor, 4 at most. At the widest picture a JPEG can
-  hold, four channels with factors of 4, this is 4 × 34 × 65,536 bytes, under 9 MB. Stage 3 holds the
-  upsampling to it.
+  hold, four channels with factors of 4, this is 4 × 34 × 65,536 bytes, under 9 MB.
 
 `decode` refuses a file whose figure is past what the machine can address, before it reads the first scan, and
 one there is no memory for when it asks for it. On a 32-bit machine such as Wasm the first is 2 GB.
@@ -186,12 +186,26 @@ the reference pixels are its output:
 - **Dequantising** (`scan`): with the table in force at the channel's first scan, as `latch_quant_tables` in
   libjpeg-turbo's `src/jdinput.c` keeps it. A sequential file codes a channel in one scan, so that is the table
   in force when the scan is read.
-- **Upsampling** (`upsample`): the smooth filters for 4:2:2, 4:2:0 and 4:4:0, their rounding and their rule at a
-  picture's edges. *Detail to come in Stage 3.*
+- **Upsampling** (`upsample`): libjpeg-turbo's smooth filters, from its `src/jdsample.c`. In each halved direction a
+  pixel is three parts the sample over it and one part the next nearest, so in quarters for 4:2:2 and 4:4:0 and in
+  sixteenths, rounded once, for 4:2:0. A half rounds up for one pixel of each pair and down for the other:
+  - 4:2:2: up on the right side of a sample, down on its left;
+  - 4:4:0: up below a sample's middle, down above it;
+  - 4:2:0: down on the right side of a sample, up on its left.
+
+  At a picture's edge the next nearest sample is the edge one itself. The edge is the last sample the picture
+  covers, its side halved and rounded up, not the end of the block, whose other samples are never used. Where chroma
+  is one or two samples wide, 4:2:2 and 4:2:0 repeat each sample in both directions, as `jinit_upsampler` decides;
+  4:4:0 is smoothed at any width. The filters run on whichever channels are half size, RGB's green and blue and
+  CMYK's magenta and yellow among them.
+- **Rows that wait** (`scan`, `decode`): where chroma is half the height, the last two rows of luma in a row of units
+  need the chroma row below, so they wait for the next one. `scan` keeps the last two rows of every channel for
+  that, which is all the filters look back on.
 - **Colour** (`colour`): YCbCr to RGB in fixed point, with libjpeg-turbo's four constants of 16 fractional bits,
   halves rounded up, and one rounding for green's two terms together. Grey is written three times and RGB
-  copied. CMYK and YCCK by zune-jpeg 0.5.17's arithmetic, which libjpeg-turbo has no equivalent of: *detail to
-  come in Stage 3.*
+  copied. CMYK and YCCK follow zune-jpeg 0.5.17, since libjpeg-turbo gives no RGB for them. Adobe stores the
+  inks inverted, so a CMYK pixel is each of its three colours times K over 255, rounded to the nearest. YCCK's
+  first three channels go through the YCbCr conversion and are inverted, then multiplied by K the same way.
 
 A shortcut is used only where it gives the full computation's result exactly. libjpeg-turbo's for a column with no
 AC coefficients is one such, and `idct` has no use for it, since it does eight columns at once.
@@ -209,7 +223,8 @@ AC coefficients is one such, and `idct` has no use for it, since it does eight c
 - **The refusals** (`tests/refused/`): a file for each thing refused and each limit, with the message it must
   give. (Stage 1 on)
 - **The second oracle:** zune-jpeg 0.5.17 with its vector code off, a dev-dependency, must decode every corpus
-  file to the same pixels. (Stage 0)
+  file to the same pixels. It doesn't where luma is four blocks tall in a unit, so `ORACLE_DIFFERS` in
+  `tests/corpus.rs` lists the two files that are. (Stages 0 and 3)
 - **Fuzzing** (`fuzz/`): `open_decode`, any bytes decoded or refused with no panic (Stages 1 and 2); `agree`, whatever
   kento-jpeg accepts the second oracle accepts and decodes alike (Stage 5).
 - **CI:** build, test, clippy and fmt on macOS aarch64, Linux aarch64, Linux x86_64 and `wasm32-wasip2` under

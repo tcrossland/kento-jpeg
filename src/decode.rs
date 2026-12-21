@@ -5,6 +5,7 @@ use crate::colour;
 use crate::error::{Error, cut_short, not_read, too_much_work};
 use crate::header::{self, Colour, Frame, Header, Layout, Progress, code, segment, unread};
 use crate::scan::{Samples, sequential};
+use crate::upsample;
 
 /// The pixels of a file, three bytes each, rows from the top.
 pub(crate) fn decode(file: &[u8], header: Header) -> Result<Vec<u8>, Error> {
@@ -26,16 +27,13 @@ pub(crate) fn decode(file: &[u8], header: Header) -> Result<Vec<u8>, Error> {
     if isize::try_from(needed).is_err() {
         return Err(too_much());
     }
-    if !frame.progressive {
-        built(layout, colour, frame_at)?;
-    }
 
-    let (width, height) = (frame.width as usize, frame.height as usize);
+    let size = (frame.width as usize, frame.height as usize);
     let mut rgb: Vec<u8> = Vec::new();
     // the channels of a file that spreads them over several scans, each whole
     let mut planes: Vec<Samples> = Vec::new();
     if !frame.progressive {
-        rgb.try_reserve_exact(3 * width * height)
+        rgb.try_reserve_exact(3 * size.0 * size.1)
             .map_err(|_| too_much())?;
     }
     let mut progress = Progress::of(&frame);
@@ -58,12 +56,12 @@ pub(crate) fn decode(file: &[u8], header: Header) -> Result<Vec<u8>, Error> {
                     at = sequential(file, part.next, &frame, &scan, &tables, |rows| {
                         for (plane, rows) in planes[first..].iter_mut().zip(rows) {
                             plane.stride = rows.stride;
-                            plane.samples.extend_from_slice(&rows.samples);
+                            plane.samples.extend_from_slice(rows.new_rows());
                         }
                     })?;
                 } else {
                     at = sequential(file, part.next, &frame, &scan, &tables, |rows| {
-                        pixels(colour, rows, width, height, &mut rgb);
+                        pixels(layout, colour, rows, size, &mut rgb);
                     })?;
                 }
             }
@@ -91,23 +89,9 @@ pub(crate) fn decode(file: &[u8], header: Header) -> Result<Vec<u8>, Error> {
     if split {
         // each channel is in one scan, and the scans may take the channels in any order
         planes.sort_by_key(|plane| plane.channel);
-        pixels(colour, &planes, width, height, &mut rgb);
+        pixels(layout, colour, &planes, size, &mut rgb);
     }
     Ok(rgb)
-}
-
-/// Refuses the sequential files there is no decoding for yet: docs/plans/decoder.md's Stage 3 builds it.
-fn built(layout: Layout, colour: Colour, frame_at: usize) -> Result<(), Error> {
-    if matches!(colour, Colour::Cmyk | Colour::Ycck) {
-        return Err(not_read("it has four channels", frame_at));
-    }
-    if layout != Layout::Full {
-        return Err(not_read(
-            "its chroma is stored at a lower resolution than its luma",
-            frame_at,
-        ));
-    }
-    Ok(())
 }
 
 /// Room for all of a channel's samples, padded out to whole units, or `None` if there is no memory for it.
@@ -118,29 +102,45 @@ fn plane(frame: &Frame, channel: usize) -> Option<Samples> {
     Some(Samples {
         channel,
         stride: 0,
+        top: 0,
+        kept: 0,
         samples,
     })
 }
 
-/// Adds the pixels of some rows of samples, every channel at the picture's size, to the end of `rgb`, up to the
-/// picture's last row.
-fn pixels(colour: Colour, channels: &[Samples], width: usize, height: usize, rgb: &mut Vec<u8>) {
+/// Adds to the end of `rgb` the pixels of the rows that follow those it has, as far as the samples held go.
+fn pixels(
+    layout: Layout,
+    colour: Colour,
+    channels: &[Samples],
+    size: (usize, usize),
+    rgb: &mut Vec<u8>,
+) {
+    let (width, height) = size;
     let done = rgb.len() / (3 * width);
-    let held = channels[0].samples.len() / channels[0].stride;
-    for row in 0..held.min(height - done) {
+    // chroma is stored in whole samples, so an odd width makes one pixel too many
+    let (mut blue, mut red) = (Vec::new(), Vec::new());
+    if layout != Layout::Full {
+        blue = vec![0; width + 1];
+        red = vec![0; width + 1];
+    }
+    for row in done..upsample::ready(layout, channels[0].end(), height) {
         let from = rgb.len();
         rgb.resize(from + 3 * width, 0);
         let line = &mut rgb[from..];
-        match channels {
-            [grey] => colour::grey(grey.row(row, width), line),
-            [first, second, third, ..] => {
-                let rows = [first, second, third].map(|channel| channel.row(row, width));
-                match colour {
-                    Colour::Rgb => colour::interleaved(rows, line),
-                    _ => colour::from_ycbcr(rows, line),
-                }
-            }
-            _ => unreachable!("a frame has one, three or four channels"),
+        let first = channels[0].row(row, width);
+        let [_, second, third, rest @ ..] = channels else {
+            colour::grey(first, line);
+            continue;
+        };
+        let second = upsample::row(layout, second, row, size, &mut blue);
+        let third = upsample::row(layout, third, row, size, &mut red);
+        let three = [first, second, third];
+        match (colour, rest) {
+            (Colour::Rgb, _) => colour::interleaved(three, line),
+            (Colour::Cmyk, [black]) => colour::from_cmyk(three, black.row(row, width), line),
+            (Colour::Ycck, [black]) => colour::from_ycck(three, black.row(row, width), line),
+            _ => colour::from_ycbcr(three, line),
         }
     }
 }

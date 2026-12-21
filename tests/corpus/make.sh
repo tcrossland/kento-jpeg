@@ -32,6 +32,7 @@ make grey wave -grayscale
 make grey-progressive wave -grayscale -progressive
 make rgb wave -rgb
 make rgb-progressive wave -rgb -progressive
+make rgb-420 wave -rgb -sample 2x2
 
 # Huffman tables made for the file, and restart markers every row of blocks and every few blocks
 make 420-optimised wave -sample 2x2 -optimize
@@ -65,6 +66,11 @@ make 440-doubled wave -sample 2x2,2x1,2x1
 make 444-doubled wave -sample 2x1,2x1,2x1
 make 422-doubled-progressive wave -sample 2x2,1x2,1x2 -progressive
 make grey-doubled wave -grayscale -sample 2x2
+
+# luma four blocks tall in a unit, so a row of units holds two rows of chroma blocks. At 4:2:0 that is 24 blocks a
+# unit, more than one scan of all three channels may hold
+make 440-tall wave -sample 1x4,1x2,1x2
+make 420-tall wave -sample 4x4,2x2,2x2 -scans source/separate.scans
 
 # small and odd sizes, in each layout the size bears on. libjpeg-turbo smooths 4:2:2 and 4:2:0 chroma only where
 # it is stored more than two samples wide (jinit_upsampler in its src/jdsample.c), so the sizes 3 to 5 wide fall

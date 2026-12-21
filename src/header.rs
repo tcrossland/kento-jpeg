@@ -627,7 +627,8 @@ impl Header {
     /// The most bytes decoding this picture holds at once, beside the file itself and a few tables: its pixels,
     /// three bytes each; every coefficient, two bytes each, for a progressive file, or every sample, a byte each,
     /// for a sequential one whose first scan leaves channels to later scans, since neither can be turned to pixels
-    /// until its last scan is read; and the rows of samples held while a row of units is turned to pixels.
+    /// until its last scan is read; the rows of samples held while a row of units is turned to pixels; and where
+    /// chroma is stored smaller than luma, a row of each of its two channels at full size.
     pub(crate) fn memory(&self) -> u64 {
         let frame = &self.frame;
         let pixels = 3 * u64::from(frame.width) * u64::from(frame.height);
@@ -644,7 +645,11 @@ impl Header {
                 64 * across * down * bytes_kept + rows * 8 * across
             })
             .sum();
-        pixels + channels
+        let widened = match self.layout {
+            Layout::Full => 0,
+            _ => 2 * (u64::from(frame.width) + 1),
+        };
+        pixels + channels + widened
     }
 }
 
@@ -1717,17 +1722,21 @@ mod tests {
         // a single channel is stored a block at a time whatever its factors
         assert_eq!(memory(false, 17, 9, &[(1, 2, 2, 0)]), 459 + 240);
         // 4:2:0 at 17 × 9: units of 16 × 16, so 2 by 1 of them; luma 4 blocks by 2, each chroma 2 by 1
-        assert_eq!(memory(false, 17, 9, &YCC_420), 459 + 18 * 32 + 2 * 10 * 16);
+        // and two rows of 18 at full width
+        assert_eq!(
+            memory(false, 17, 9, &YCC_420),
+            459 + 18 * 32 + 2 * 10 * 16 + 36
+        );
         assert_eq!(
             memory(true, 17, 9, &YCC_420),
-            459 + 18 * 32 + 2 * 10 * 16 + (8 + 2 + 2) * 128
+            459 + 18 * 32 + 2 * 10 * 16 + 36 + (8 + 2 + 2) * 128
         );
         // a sequential file whose first scan leaves channels to later scans holds its samples
         let split = of(code::SOF0, 17, 9, &YCC_420, 1);
         assert!(split.split);
         assert_eq!(
             split.memory(),
-            459 + 18 * 32 + 2 * 10 * 16 + (8 + 2 + 2) * 64
+            459 + 18 * 32 + 2 * 10 * 16 + 36 + (8 + 2 + 2) * 64
         );
         assert!(!of(code::SOF0, 17, 9, &YCC_420, 3).split);
         // the most a progressive file may ask for at the size limits a caller might give: 150 megapixels
