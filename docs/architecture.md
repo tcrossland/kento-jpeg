@@ -5,8 +5,7 @@ page describes how the code is laid out and how each step keeps its output the s
 refuses, and why it exists, is in the [brief](brief.md). The rules every change must keep are under Invariants in
 [`CLAUDE.md`](../CLAUDE.md). The reasons behind the larger choices are in the [design decisions](design/README.md).
 
-Last updated 2026-12-21, with sequential files decoded. `decode` refuses progressive ones, as `NotRead`, until
-Stage 4 builds them. This page gives
+Last updated 2026-12-21, with every kind of file the brief reads decoded. This page gives
 the design the [plan](plans/decoder.md) works to, and each section says which stage fills it in. A section marked
 *to come* has nothing to describe until then.
 
@@ -67,8 +66,9 @@ rest. A caller that wants to refuse a size in its own words reads `width` and `h
 | `upsample.rs` | Chroma rows to full size | 3 |
 
 Each module's function is pure: it takes its inputs and returns its result or an `Error`, and holds no state
-between calls. The one thing passed along and changed is `Bits`, the place in a scan's data, which lives in the
-loop of `scan::sequential`.
+between calls, but for two things passed along and changed. `Bits`, the place in a scan's data, lives in the loops
+of `scan::sequential` and `scan::progressive`. The coefficients of a progressive file live in `decode`, and
+`scan::progressive` adds each scan to them in place.
 
 **Bits.** `Bits` keeps up to 64 bits of the data, and `fill` tops it up 4 to 7 bytes at a time where the next 8
 hold no 0xFF, else a byte at a time with the stuffed zeros dropped. A marker stops it. Bits past the end read as
@@ -86,17 +86,18 @@ was found at. Every refusal is one of these, never a panic.
 | Variant | When | Message |
 | --- | --- | --- |
 | `NotJpeg` | The file doesn't start with a start-of-image marker | `it is not a JPEG: …` |
-| `NotRead { why, at }` | A JPEG of a kind not decoded yet, or that the brief leaves out: lossless, hierarchical, arithmetic-coded, not 8-bit, another chroma layout, a fourth channel stored small, colour its markers don't settle | `<why>, which is not read (byte <at>)` |
+| `NotRead { why, at }` | A JPEG of a kind the brief leaves out: lossless, hierarchical, arithmetic-coded, not 8-bit, another chroma layout, a fourth channel stored small, colour its markers don't settle | `<why>, which is not read (byte <at>)` |
 | `TooLarge { width, height, at }` | The picture is over the caller's `Limits` | `it is W × H, over the limits it was opened with (byte <at>)` |
 | `CutShort { why, at }` | The file ends inside a segment or before its scans have coded everything, its last two bytes aren't an end-of-image marker, or there are bytes after that marker | `it is cut short: …`, `it stops early or has bytes after its end: …` or `it has bytes after its end-of-image marker` |
 | `Damaged { why, at }` | The file breaks the format's rules, or a block leaves the range that has reference pixels | `it is damaged: <why> (byte <at>)` |
 | `TooMuchWork { why, at }` | The file has more than `MOST_SCANS` scans, or decoding it takes more memory than there is | `it would take too much work: <why> (byte <at>)` |
 
-`at` is the offset of the marker of the segment at fault, or the file's length where the file's end is the fault.
-In a scan's data it is the byte holding the next unread bit, which is the code itself for bits that match no code,
-and after the code for one that means nothing or runs past the 64th coefficient. Where the data ends too soon it
-is the end of the data, and where a block is out of range the start of the block.
-`NotJpeg` has none: its fault is the file's first bytes.
+`at` is the offset of the marker of the segment at fault, or the file's length where the file's end is the
+fault. In a scan's data it is the byte holding the next unread bit, which is the code itself for bits that match
+no code, and after the code for one that means nothing or runs past the last coefficient its scan codes. Where
+the data ends too soon it is the end of the data, and where a block is out of range the start of the block. A
+progressive file's blocks are only checked for that once every scan is read, so it is the marker of the last
+scan of the block's channel. `NotJpeg` has none: its fault is the file's first bytes.
 `tests/refused/expected.txt` holds the whole message for each file there.
 
 The header reader refuses some files libjpeg-turbo 3.2.2 decodes. Where libjpeg-turbo warns: bytes between
@@ -186,6 +187,15 @@ the reference pixels are its output:
 - **Dequantising** (`scan`): with the table in force at the channel's first scan, as `latch_quant_tables` in
   libjpeg-turbo's `src/jdinput.c` keeps it. A sequential file codes a channel in one scan, so that is the table
   in force when the scan is read.
+- **Progressive scans** (`scan::progressive`): each scan adds to coefficients held for the whole picture, in one of
+  four ways, as `src/jdphuff.c` in libjpeg-turbo does: DC values first, one more bit of them, a band of AC values
+  first, and one more bit of that. First values are stored shifted up to the bit the scan stops at. A later bit of a
+  DC value is or-ed in, as two's complement; one of an AC value takes it further from 0. In a scan of later bits a
+  code's run counts only coefficients still 0, and each one that isn't has its own bit in the data as it is passed.
+  Codes can also say that a run of up to 32,767 blocks have nothing new. `header::Progress` lets no scan give a first
+  value twice or skip a bit, so none of this depends on what a scan finds in its way.
+- **The table a progressive channel is dequantised with** is the one in force at its first scan, whichever tables
+  come later. `decode` keeps it, and `scan::finished` turns the blocks to rows once every coefficient is whole.
 - **Upsampling** (`upsample`): libjpeg-turbo's smooth filters, from its `src/jdsample.c`. In each halved direction a
   pixel is three parts the sample over it and one part the next nearest, so in quarters for 4:2:2 and 4:4:0 and in
   sixteenths, rounded once, for 4:2:0. A half rounds up for one pixel of each pair and down for the other:

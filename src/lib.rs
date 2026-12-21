@@ -4,9 +4,6 @@
 //! pixels, libjpeg-turbo's, or is refused with a reason.
 //!
 //! [`open`] checks a file's headers and gives the picture's size, and [`Jpeg::decode`] gives its pixels.
-//!
-//! So far it decodes sequential files, baseline and extended. Progressive files are opened and then refused;
-//! `docs/plans/decoder.md` is the plan.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::float_arithmetic)]
@@ -91,8 +88,7 @@ impl Jpeg<'_> {
     ///
     /// # Errors
     ///
-    /// - [`Error::NotRead`] if it is progressive, which isn't decoded yet, or if a marker after its first scan is one
-    ///   [`open`] doesn't read.
+    /// - [`Error::NotRead`] if a marker after its first scan is one [`open`] doesn't read.
     /// - [`Error::CutShort`] if the file ends inside a segment, if it has bytes after its end-of-image marker, or if
     ///   it ends before its scans have coded every coefficient of every channel.
     /// - [`Error::Damaged`] if the rest of the file breaks the format's rules:
@@ -102,7 +98,8 @@ impl Jpeg<'_> {
     ///     coefficients that its kind of file may not or that an earlier scan coded;
     ///   - a scan's data ends before its last block or goes on after it, has a restart marker missing or out of
     ///     order, or has a code that isn't in its table or means nothing;
-    ///   - a block has coefficients past its 64th, or a DC coefficient past 16 bits.
+    ///   - a block has coefficients past the last its scan codes, or one past 16 bits;
+    ///   - a progressive scan's run of blocks goes past the end of the scan or of a restart interval.
     /// - [`Error::Damaged`] too if a block leaves the range in which libjpeg-turbo's own decoders agree, so there are
     ///   no reference pixels for it: a dequantised coefficient or a value between the inverse transform's passes
     ///   past ±16,383, or a sample outside −512 to 511 before it is centred and clamped.

@@ -58,6 +58,7 @@ make 422-separate wave -sample 2x1 -scans source/separate.scans
 make 420-bands wave -sample 2x2 -scans source/bands.scans
 make 444-bands wave -sample 1x1 -scans source/bands.scans
 make 420-spectral wave -sample 2x2 -scans source/spectral.scans
+make 420-dc-separate wave -sample 2x2 -scans source/dc-separate.scans
 
 # the same layouts written with other sampling factors: 4:2:2 and 4:4:0 with every channel doubled the other
 # way, and 4:4:4 with every channel doubled across, so a row of blocks holds two of each

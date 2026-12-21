@@ -74,9 +74,10 @@ segment of arithmetic-coding conditioning in a Huffman file.
 
 The same holds inside a scan and after it. Refused here, and decoded by libjpeg-turbo with a warning or in
 silence: data that ends before the scan's last block or goes on after it, a code its Huffman table doesn't have
-or that means nothing in a sequential file, coefficients past a block's 64th, a restart marker missing or out of
-order, a restart marker after a scan's last block, a DNL segment after a scan, a scan whose Huffman table the
-file never defines, and a file that ends before every channel has its scan. So is a DC coefficient past 16 bits.
+or that means nothing in that kind of scan, coefficients past the last the scan codes, a run of empty blocks
+past the end of a scan or restart interval, a restart marker missing or out of order, a restart marker after a
+scan's last block, a DNL segment after a scan, a scan whose Huffman table the file never defines, and a file
+that ends before every channel has its scan. So is a coefficient past 16 bits.
 
 ## Requirements
 

@@ -1,10 +1,9 @@
 //! A file whose headers have been read, to its pixels: its scans and the segments between them, in order.
 
-use crate::bits;
 use crate::colour;
-use crate::error::{Error, cut_short, not_read, too_much_work};
+use crate::error::{Error, cut_short, damaged, too_much_work};
 use crate::header::{self, Colour, Frame, Header, Layout, Progress, code, segment, unread};
-use crate::scan::{Samples, sequential};
+use crate::scan::{Coefficients, Samples, finished, progressive, quant, sequential};
 use crate::upsample;
 
 /// The pixels of a file, three bytes each, rows from the top.
@@ -32,9 +31,18 @@ pub(crate) fn decode(file: &[u8], header: Header) -> Result<Vec<u8>, Error> {
     let mut rgb: Vec<u8> = Vec::new();
     // the channels of a file that spreads them over several scans, each whole
     let mut planes: Vec<Samples> = Vec::new();
-    if !frame.progressive {
-        rgb.try_reserve_exact(3 * size.0 * size.1)
-            .map_err(|_| too_much())?;
+    rgb.try_reserve_exact(3 * size.0 * size.1)
+        .map_err(|_| too_much())?;
+    // a progressive file's coefficients, and for each channel the table in force at its first scan, which
+    // libjpeg-turbo keeps for the rest (`latch_quant_tables` in its `src/jdinput.c`), and the byte of its last scan
+    let mut store: Vec<Coefficients> = Vec::new();
+    let mut quants: Vec<Option<[u16; 64]>> = vec![None; frame.components.len()];
+    let mut scanned = vec![scan_at; frame.components.len()];
+    if frame.progressive {
+        store = (0..frame.components.len())
+            .map(|channel| Coefficients::of(&frame, channel))
+            .collect::<Option<_>>()
+            .ok_or_else(too_much)?;
     }
     let mut progress = Progress::of(&frame);
     let mut at = scan_at;
@@ -46,8 +54,12 @@ pub(crate) fn decode(file: &[u8], header: Header) -> Result<Vec<u8>, Error> {
                 let scan = header::scan(part.body, part.at, &frame, &tables)?;
                 progress = progress.after(&scan, part.at)?;
                 if frame.progressive {
-                    // its order and its scans' headers are checked, and its data not yet read
-                    at = bits::past(file, part.next);
+                    for component in &scan.components {
+                        let channel = component.index;
+                        quants[channel].get_or_insert_with(|| quant(&frame, &tables, channel));
+                        scanned[channel] = part.at;
+                    }
+                    at = progressive(file, part.next, &frame, &scan, &tables, &mut store)?;
                 } else if split {
                     let first = planes.len();
                     for component in &scan.components {
@@ -84,9 +96,13 @@ pub(crate) fn decode(file: &[u8], header: Header) -> Result<Vec<u8>, Error> {
         ));
     }
     if frame.progressive {
-        return Err(not_read("it is a progressive JPEG", frame_at));
-    }
-    if split {
+        let quants: Option<Vec<[u16; 64]>> = quants.into_iter().collect();
+        let quants = quants.expect("every channel of a finished picture has had a scan");
+        finished(&frame, &store, &quants, |rows| {
+            pixels(layout, colour, rows, size, &mut rgb);
+        })
+        .map_err(|(channel, fault)| damaged(fault.why(), scanned[channel]))?;
+    } else if split {
         // each channel is in one scan, and the scans may take the channels in any order
         planes.sort_by_key(|plane| plane.channel);
         pixels(layout, colour, &planes, size, &mut rgb);

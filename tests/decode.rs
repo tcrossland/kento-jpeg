@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use kento_jpeg::{Error, Jpeg, Limits, open};
-use writer::{block, file, frame, quant, scan, segment, tables};
+use writer::{block, file, frame, frame_of, grey, quant, scan, segment, tables};
 
 #[path = "support/writer.rs"]
 mod writer;
@@ -166,19 +166,19 @@ fn a_scans_data_that_breaks_the_rules_is_refused() {
     assert_eq!(
         refused(&[dc_zero, (0x20, 9)]),
         message(
-            "a scan's data has a code that means nothing in a sequential file",
+            "a scan's data has a code that means nothing in its kind of scan",
             1
         )
     );
     // 48 zeros and then 16 more, which is one past the last
     assert_eq!(
         refused(&[dc_zero, zeros, zeros, zeros, zeros]),
-        message("a block has coefficients past its 64th", 5)
+        message("a block has coefficients past the last its scan codes", 5)
     );
     // 48 zeros, 15 more, and a coefficient
     assert_eq!(
         refused(&[dc_zero, zeros, zeros, zeros, (0xF1, 9), (0, 1)]),
-        message("a block has coefficients past its 64th", 5)
+        message("a block has coefficients past the last its scan codes", 5)
     );
     assert_eq!(
         refused(&[dc_zero, (0, 3)]),
@@ -303,20 +303,230 @@ fn a_file_that_leaves_a_channel_out_is_refused() {
 }
 
 #[test]
-fn a_progressive_files_scans_are_checked_before_it_is_refused() {
+fn a_progressive_file_left_unfinished_is_refused() {
     let whole = corpus("8x8-420-progressive.jpg");
-    assert_eq!(
-        refusal(&whole),
-        "it is a progressive JPEG, which is not read (byte 158)"
-    );
-    let last = (0..).map_while(|skip| {
-        (0..whole.len() - 1)
-            .filter(|&at| whole[at..at + 2] == [0xFF, 0xDA])
-            .nth(skip)
-    });
-    let last = last.last().unwrap();
+    assert!(decode(&whole).is_ok());
+    let scans = whole.windows(2).filter(|pair| pair == &[0xFF, 0xDA]);
+    let last = marker(&whole, 0xDA, scans.count() - 1);
     let unfinished = [&whole[..last], &[0xFF, 0xD9]].concat();
-    assert!(refusal(&unfinished).contains("before its scans have coded every coefficient"));
+    assert_eq!(
+        refusal(&unfinished),
+        format!(
+            "it is cut short: it ends before its scans have coded every coefficient (byte {last})"
+        )
+    );
+}
+
+#[test]
+fn a_progressive_channel_keeps_the_quantisation_tables_of_its_first_scan() {
+    // new tables after the first scan, which codes every channel's DC: `djpeg` gives the same pixels too
+    let whole = corpus("444-progressive.jpg");
+    let second = marker(&whole, 0xDA, 1);
+    let tables = [quant(0, &[99; 64]), quant(1, &[7; 64])].concat();
+    let changed = [&whole[..second], &tables, &whole[second..]].concat();
+    assert_eq!(decode(&changed), decode(&whole));
+}
+
+/// A scan of a progressive file's one channel: the first and last coefficient it codes, the bits it takes them
+/// from and to, and its data.
+type Pass<'a> = ([u8; 4], &'a [(u32, u32)]);
+
+/// A progressive file with one grey channel, `across` blocks wide, and these scans. The last is at the byte given.
+fn passes(across: u16, before: &[Vec<u8>], scans: &[Pass<'_>]) -> (Vec<u8>, usize) {
+    let head = [
+        quant(0, &ONES),
+        frame_of(0xC2, 8 * across, 8, &[(1, 1, 1, 0)]),
+        tables(),
+    ];
+    let scans: Vec<Vec<u8>> = scans
+        .iter()
+        .map(|&([first, last, high, low], codes)| {
+            let header = segment(0xDA, &[1, 1, 0, first, last, high << 4 | low]);
+            let stuffed = data(codes)
+                .into_iter()
+                .flat_map(|byte| [byte, 0].into_iter().take(1 + usize::from(byte == 0xFF)));
+            header.into_iter().chain(stuffed).collect()
+        })
+        .collect();
+    let file = file(&[&head[..], before, &scans].concat());
+    let last = marker(&file, 0xDA, scans.len() - 1);
+    (file, last)
+}
+
+/// An AC symbol, as `tables` codes it.
+fn ac(zeros: u32, size: u32) -> (u32, u32) {
+    (zeros << 4 | size, 9)
+}
+
+/// A DC scan of one block, whole and 0.
+const NO_DC: Pass<'_> = ([0, 0, 0, 0], &[(0, 5)]);
+
+#[test]
+fn refining_scans_add_a_bit_at_a_time() {
+    // DC: 5 down to bit 1 is 2, then its last bit. AC 1: 3 down to bit 1 is 1, then a bit; AC 2: -1 comes new in the
+    // last scan, and AC 63 too, after a run of zeros that passes over neither of the first two
+    let (made, _) = passes(
+        1,
+        &[],
+        &[
+            ([0, 0, 0, 1], &[(2, 5), (0b10, 2)]),
+            ([1, 63, 0, 1], &[ac(0, 1), (1, 1), ac(0, 0)]),
+            ([0, 0, 1, 0], &[(1, 1)]),
+            (
+                [1, 63, 1, 0],
+                &[
+                    // -1 after no zeros, with the bit of AC 1 between
+                    ac(0, 1),
+                    (0, 1),
+                    (1, 1),
+                    ac(15, 0),
+                    ac(15, 0),
+                    ac(15, 0),
+                    // 60 zeros lie between AC 2 and AC 63: 48 above and 12 here
+                    ac(12, 1),
+                    (1, 1),
+                ],
+            ),
+        ],
+    );
+    let values = block(&[(0, 0, 5), (0, 1, 3), (1, 0, -1), (7, 7, 1)]);
+    assert_eq!(decode(&made), decode(&grey(1, &ONES, &[values])));
+    assert!(decode(&made).is_ok());
+}
+
+#[test]
+fn runs_of_blocks_end_with_their_scan_or_interval() {
+    let dc = ([0, 0, 0, 0], &[(0, 5); 6][..]);
+    // of six blocks: a run of two, one block with a value, and a run of three
+    let good = [
+        ac(1, 0),
+        (0, 1),
+        ac(0, 1),
+        (1, 1),
+        ac(0, 0),
+        ac(1, 0),
+        (1, 1),
+    ];
+    let (made, _) = passes(6, &[], &[dc, ([1, 63, 0, 0], &good)]);
+    let (none, one) = (block(&[]), block(&[(0, 1, 1)]));
+    let same = grey(6, &ONES, &[none, none, one, none, none, none]);
+    assert_eq!(decode(&made), decode(&same));
+    // a run of seven
+    let (long, _) = passes(6, &[], &[dc, ([1, 63, 0, 0], &[ac(2, 0), (3, 2)])]);
+    let message =
+        "it is damaged: a run of blocks goes past the end of its scan or of its restart interval";
+    assert!(refusal(&long).starts_with(message));
+    // a run of three where a restart marker is due after two blocks. The DC scan needs its own, so it comes first
+    let restart = segment(0xDD, &[0, 2]);
+    let one_interval = [data(&[ac(1, 0), (1, 1)]), vec![0xFF, 0xD0]].concat();
+    let (dc_only, _) = passes(6, &[], &[dc]);
+    let end = dc_only.len() - 2;
+    let scan = segment(0xDA, &[1, 1, 0, 1, 63, 0]);
+    let cut = [
+        &dc_only[..end],
+        &restart,
+        &scan,
+        &one_interval,
+        &[0xFF, 0xD9],
+    ]
+    .concat();
+    assert!(refusal(&cut).starts_with(message));
+}
+
+#[test]
+fn a_run_of_blocks_in_a_refining_scan_still_holds_their_later_bits() {
+    let dc = ([0, 0, 0, 0], &[(0, 5); 4][..]);
+    // AC 1 of the blocks down to bit 1: 1, -1, 0 and -1
+    let first = [
+        (ac(0, 1), Some((1, 1))),
+        (ac(0, 1), Some((0, 1))),
+        (ac(0, 0), None),
+        (ac(0, 1), Some((0, 1))),
+    ];
+    let first: Vec<(u32, u32)> = first
+        .into_iter()
+        .flat_map(|(code, sign)| match sign {
+            Some(sign) => vec![code, sign, ac(0, 0)],
+            None => vec![code],
+        })
+        .collect();
+    // a run of all four blocks, then a bit for each of the three values
+    let bits = [ac(2, 0), (0, 2), (1, 1), (1, 1), (0, 1)];
+    let (made, _) = passes(
+        4,
+        &[],
+        &[dc, ([1, 63, 0, 1], &first), ([1, 63, 1, 0], &bits)],
+    );
+    let same = [3, -3, 0, -2].map(|value| block(&[(0, 1, value)]));
+    assert!(decode(&made).is_ok());
+    assert_eq!(decode(&made), decode(&grey(4, &ONES, &same)));
+}
+
+#[test]
+fn a_progressive_scans_data_that_breaks_the_rules_is_refused() {
+    let first = |low: u8| -> Pass<'static> { ([1, 5, 0, low], &[(1, 9), (1, 1), (0, 9)]) };
+    let past = "a block has coefficients past the last its scan codes";
+    let nothing = "a scan's data has a code that means nothing in its kind of scan";
+    let sixteen = "a block has an AC coefficient past 16 bits";
+    let most = (0x7FFF, 15);
+    let cases: [(&[Pass<'_>], &str); 9] = [
+        (&[NO_DC, ([1, 5, 0, 0], &[ac(5, 1), (1, 1)])], past),
+        (&[NO_DC, ([1, 5, 0, 0], &[ac(15, 0)])], past),
+        // in a refining scan AC 1 isn't a zero to count, so five zeros are one too many
+        (
+            &[NO_DC, first(1), ([1, 5, 1, 0], &[ac(4, 1), (1, 1), (0, 1)])],
+            past,
+        ),
+        (
+            &[NO_DC, first(1), ([1, 5, 1, 0], &[ac(15, 0), (0, 1)])],
+            past,
+        ),
+        (
+            &[NO_DC, first(1), ([1, 5, 1, 0], &[ac(0, 2), (3, 2)])],
+            nothing,
+        ),
+        (
+            &[NO_DC, ([1, 5, 0, 1], &[ac(0, 15), most, (0, 9)])],
+            sixteen,
+        ),
+        // -4 at bit 13 is -32,768, and a bit takes it further
+        (
+            &[
+                NO_DC,
+                ([1, 5, 0, 13], &[ac(0, 3), (3, 3), (0, 9)]),
+                ([1, 5, 13, 12], &[(0, 9), (1, 1)]),
+            ],
+            sixteen,
+        ),
+        (
+            &[([0, 0, 0, 1], &[(15, 5), most])],
+            "a block's DC coefficient is past 16 bits",
+        ),
+        (
+            &[NO_DC, ([1, 5, 0, 0], &[])],
+            "a scan's data ends before its last block",
+        ),
+    ];
+    for (scans, message) in cases {
+        let (file, _) = passes(1, &[], scans);
+        let refused = refusal(&file);
+        assert!(
+            refused.starts_with(&format!("it is damaged: {message} (")),
+            "{refused}"
+        );
+    }
+}
+
+#[test]
+fn a_progressive_block_out_of_range_is_placed_at_its_channels_last_scan() {
+    let ac_scan = ([1, 63, 0, 0], &[ac(0, 0)][..]);
+    let (file, last) = passes(1, &[], &[([0, 0, 0, 0], &[(14, 5), (0x3FFF, 14)]), ac_scan]);
+    assert_eq!(
+        refusal(&file),
+        format!(
+            "it is damaged: a block's values pass ±16,383 half way through its inverse transform (byte {last})"
+        )
+    );
 }
 
 #[test]

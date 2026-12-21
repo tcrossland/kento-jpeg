@@ -1,2 +1,3 @@
 - [Probing tools](reference_probing_tools.md) — djpeg/cjpeg/wasmtime on PATH; scratch-crate and mutation-loop method; sandbox limits
 - [Review patterns](project_review_patterns.md) — recurring kento-jpeg gaps (unlisted refusals, memory model, stale docs), dated 2026-12-21
+- [Stage results](project_stage_results.md) — what Stages 2-4 reviews probed and found; parity loops to repeat, dated 2026-12-21

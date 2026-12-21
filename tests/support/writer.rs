@@ -41,6 +41,11 @@ pub fn quant(slot: u8, table: &[u16; 64]) -> Vec<u8> {
 
 /// An extended sequential frame header, for channels given as (id, h, v, quantisation table).
 pub fn frame(width: u16, height: u16, channels: &[(u8, u8, u8, u8)]) -> Vec<u8> {
+    frame_of(0xC1, width, height, channels)
+}
+
+/// A frame header with this marker: 0xC2 is progressive.
+pub fn frame_of(code: u8, width: u16, height: u16, channels: &[(u8, u8, u8, u8)]) -> Vec<u8> {
     let mut body = vec![8];
     body.extend(height.to_be_bytes());
     body.extend(width.to_be_bytes());
@@ -48,7 +53,7 @@ pub fn frame(width: u16, height: u16, channels: &[(u8, u8, u8, u8)]) -> Vec<u8> 
     for &(id, h, v, quant) in channels {
         body.extend([id, h << 4 | v, quant]);
     }
-    segment(0xC1, &body)
+    segment(code, &body)
 }
 
 /// Huffman tables 0 that can code anything: DC symbols 0 to 15 in 5 bits each, and every AC symbol, 0 to 254 in 9
