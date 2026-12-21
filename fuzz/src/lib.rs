@@ -1,0 +1,158 @@
+//! What the `agree` and `agree_made` targets check: a file kento-jpeg decodes, zune-jpeg decodes to the same pixels.
+//! And `made`, which turns a fuzzer's bytes into a file that must decode.
+
+#![forbid(unsafe_code)]
+
+pub mod made;
+
+use kento_jpeg::{Error, Limits, open};
+use zune_jpeg::JpegDecoder;
+use zune_jpeg::errors::DecodeErrors;
+use zune_jpeg::zune_core::bytestream::ZCursor;
+use zune_jpeg::zune_core::colorspace::ColorSpace;
+use zune_jpeg::zune_core::options::DecoderOptions;
+
+/// Limits a fuzzed header can fall either side of, small enough that no file takes long.
+pub const LIMITS: Limits = Limits {
+    most_side: 4096,
+    most_pixels: 1 << 20,
+};
+
+/// A file's pixels as kento-jpeg decodes them.
+pub fn pixels(file: &[u8]) -> Result<Vec<u8>, Error> {
+    open(file, LIMITS)?.decode()
+}
+
+/// Whether a file was refused for a block that has no reference pixels, which zune-jpeg decodes all the same.
+pub fn out_of_range(refusal: &Error) -> bool {
+    matches!(refusal, Error::Damaged { why, .. }
+        if ["once it is dequantised", "its inverse transform", "before it is clamped"]
+            .iter()
+            .any(|end| why.ends_with(end)))
+}
+
+/// Whether zune-jpeg can check a file kento-jpeg has decoded. It can't where luma is four blocks tall in a unit:
+/// zune-jpeg 0.5.17 refuses such a file or gives other pixels than `djpeg` (`docs/plans/decoder.md`, Stage 3).
+pub fn checkable(file: &[u8]) -> bool {
+    let mut at = 2;
+    // the file decoded, so a frame header comes before its first scan and every length is right
+    while !(0xC0..=0xC2).contains(&file[at + 1]) {
+        // a marker may have any number of 0xFF bytes before its code
+        at += match file[at + 1] {
+            0xFF => 1,
+            _ => 2 + usize::from(u16::from_be_bytes([file[at + 2], file[at + 3]])),
+        };
+    }
+    let (channels, first_factors) = (file[at + 9], file[at + 11]);
+    channels == 1 || first_factors & 15 != 4
+}
+
+/// Panics unless zune-jpeg, strict and with its vector code off, gives these pixels for a file kento-jpeg decoded to
+/// them, or can't check it.
+///
+/// zune-jpeg 0.5.17 also refuses a scan of several channels' later DC bits that names a DC Huffman table no segment
+/// has defined. Such a scan reads bits and no codes, so `djpeg` decodes it, and so does kento-jpeg. It refuses a scan
+/// that needs a table it doesn't have, so no other file it decodes gets that refusal.
+pub fn agree(file: &[u8], pixels: &[u8]) {
+    if !checkable(file) {
+        return;
+    }
+    let options = DecoderOptions::default()
+        .set_strict_mode(true)
+        .set_use_unsafe(false)
+        .jpeg_set_out_colorspace(ColorSpace::RGB);
+    let theirs = match JpegDecoder::new_with_options(ZCursor::new(file), options).decode() {
+        Ok(theirs) => theirs,
+        Err(DecodeErrors::Format(why)) if why.starts_with("DC Huffman table at index") => return,
+        Err(refusal) => panic!("zune-jpeg refuses a file kento-jpeg decodes: {refusal}"),
+    };
+    assert_eq!(theirs.len(), pixels.len(), "the sizes differ");
+    let differs = theirs.iter().zip(pixels).position(|(a, b)| a != b);
+    if let Some(at) = differs {
+        panic!(
+            "byte {at} of the pixels is {} here and {} from zune-jpeg",
+            pixels[at], theirs[at]
+        );
+    }
+}
+
+/// Panics unless the file `made::file` makes of these bytes decodes, to the pixels zune-jpeg gives and to those of
+/// the same coefficients stored in the plainest way. It may be refused only for a block out of range, and then the
+/// plain file must be too.
+pub fn made_agrees(data: &[u8]) -> Result<(), Error> {
+    let (file, plain) = made::file(data);
+    match (pixels(&file), pixels(&plain)) {
+        (Ok(ours), Ok(plainly)) => {
+            assert!(ours == plainly, "the same coefficients give other pixels");
+            agree(&file, &ours);
+            Ok(())
+        }
+        (Err(refusal), Err(plainly)) if out_of_range(&refusal) && out_of_range(&plainly) => {
+            Err(refusal)
+        }
+        (ours, plainly) => panic!(
+            "a file made to be valid: {:?}, and stored plainly: {:?}",
+            ours.map(|pixels| pixels.len()),
+            plainly.map(|pixels| pixels.len())
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    /// Bytes that differ for each seed (SplitMix64).
+    fn noise(seed: u64, length: usize) -> Vec<u8> {
+        (1..=length as u64)
+            .map(|count| {
+                let state = (seed << 20 | count).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+                let state = (state ^ state >> 30).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+                (state ^ state >> 27) as u8
+            })
+            .collect()
+    }
+
+    #[test]
+    fn made_files_decode_as_the_oracle_decodes_them() {
+        let lengths = [0, 3, 20, 100, 400, 1500];
+        let outcomes: Vec<bool> = (0..3000)
+            .map(|seed| made_agrees(&noise(seed, lengths[seed as usize % lengths.len()])).is_ok())
+            .collect();
+        // most of them, or the test says little
+        let decoded = outcomes.iter().filter(|&&decoded| decoded).count();
+        assert!(decoded > 2000, "{decoded} of {} decoded", outcomes.len());
+    }
+
+    #[test]
+    fn fill_bytes_before_a_marker_are_passed_over() {
+        let corpus = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/corpus/");
+        for (name, can) in [("420.jpg", true), ("420-tall.jpg", false)] {
+            let file = fs::read(corpus.to_owned() + name).unwrap();
+            let filled = [&file[..2], &[0xFF, 0xFF], &file[2..]].concat();
+            let ours = pixels(&filled).unwrap();
+            assert_eq!(checkable(&filled), can);
+            agree(&filled, &ours);
+        }
+    }
+
+    #[test]
+    fn the_corpus_agrees_but_where_the_oracle_cant_check() {
+        let corpus = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/corpus");
+        let mut unchecked = Vec::new();
+        for entry in fs::read_dir(corpus).unwrap() {
+            let entry = entry.unwrap();
+            let name = entry.file_name().into_string().unwrap();
+            if name.ends_with(".jpg") {
+                let file = fs::read(entry.path()).unwrap();
+                agree(&file, &pixels(&file).unwrap());
+                if !checkable(&file) {
+                    unchecked.push(name);
+                }
+            }
+        }
+        unchecked.sort();
+        assert_eq!(unchecked, ["420-tall.jpg", "440-tall.jpg"]);
+    }
+}

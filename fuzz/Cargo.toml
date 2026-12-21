@@ -13,6 +13,8 @@ cargo-fuzz = true
 [dependencies]
 kento-jpeg = { path = ".." }
 libfuzzer-sys = "0.4"
+# the second oracle, at the version kento-jpeg's own tests pin
+zune-jpeg = "=0.5.17"
 
 # its own workspace, not kento-jpeg's
 [workspace]
@@ -21,6 +23,20 @@ members = ["."]
 [[bin]]
 name = "open_decode"
 path = "fuzz_targets/open_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "agree"
+path = "fuzz_targets/agree.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "agree_made"
+path = "fuzz_targets/agree_made.rs"
 test = false
 doc = false
 bench = false

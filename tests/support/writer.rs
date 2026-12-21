@@ -69,18 +69,18 @@ pub fn tables() -> Vec<u8> {
 
 /// Bits, joined into scan data.
 #[derive(Default)]
-struct Writer {
+pub struct Writer {
     bits: Vec<bool>,
 }
 
 impl Writer {
-    fn put(&mut self, value: u32, length: u32) {
+    pub fn put(&mut self, value: u32, length: u32) {
         self.bits
             .extend((0..length).rev().map(|bit| value >> bit & 1 == 1));
     }
 
     /// The low bits of a signed value's stored form.
-    fn value(&mut self, value: i32, size: u32) {
+    pub fn value(&mut self, value: i32, size: u32) {
         let stored = if value < 0 {
             value + (1 << size) - 1
         } else {
@@ -128,7 +128,7 @@ impl Writer {
     }
 
     /// The bytes, padded with ones, and a zero stuffed after each 0xFF.
-    fn bytes(mut self) -> Vec<u8> {
+    pub fn bytes(mut self) -> Vec<u8> {
         while !self.bits.len().is_multiple_of(8) {
             self.bits.push(true);
         }
