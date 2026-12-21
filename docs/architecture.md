@@ -249,8 +249,8 @@ coefficients is the same idea, a column at a time.
 - **The refusals** (`tests/refused/`): a file for each thing refused and each limit, with the message it must
   give.
 - **The second oracle:** zune-jpeg 0.5.17 with its vector code off, a dev-dependency, must decode every corpus
-  file to the same pixels. It doesn't where luma is four blocks tall in a unit, so `ORACLE_DIFFERS` in
-  `tests/corpus.rs` lists the two files that are.
+  file to the same pixels. It refuses the two where luma is four blocks tall in a unit, so `ORACLE_DIFFERS` in
+  `tests/corpus.rs` lists them.
 - **Fuzzing** (`fuzz/`): `open_decode`, any bytes decoded or refused with no panic; `agree`, any
   bytes that kento-jpeg decodes, zune-jpeg in its strict mode accepts and decodes alike; and `agree_made`, the bytes
   made into a valid file by `fuzz/src/made.rs`, which must decode, as zune-jpeg decodes it and as the same
