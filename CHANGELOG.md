@@ -4,6 +4,10 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ## [Unreleased]
 
+### Added
+
+- The README's "On x86_64": build for `x86-64-v2` (SSE4.1), which keeps decoding within 1.2× of zune-jpeg's time.
+
 ## [0.1.0] - 2026-12-21
 
 ### Added

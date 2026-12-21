@@ -3,7 +3,8 @@ name: Time
 # Started by hand: examples/time.rs on an x86_64 runner, over the originals of kento's bench and three of them made
 # progressive, as Stage 6 of docs/plans/decoder.md timed them on aarch64. A shared runner's times move from run to
 # run, but each file's two decoders are timed in turn in one process, so the ratio the speed target is about holds
-# better than either time. The whole set is timed twice, so the run shows how far its own ratios move.
+# better than either time. The whole set is timed twice, so the run shows how far its own ratios move. It builds for
+# x86-64-v2 unless told otherwise, the level the README asks x86_64 callers to build for.
 
 on:
   workflow_dispatch:
@@ -15,12 +16,9 @@ on:
         description: Decodes of each file by each decoder, of which the shortest counts
         default: "9"
       rustflags:
-        description: RUSTFLAGS for the build, such as -C target-cpu=x86-64-v3; empty for Rust's default x86_64
-        default: ""
-      profile:
-        description: Also sample where the time goes, with perf, on two files
-        type: boolean
-        default: false
+        # the level the README tells x86_64 callers to build for; empty for Rust's default, SSE2 alone
+        description: RUSTFLAGS for the build; empty for Rust's default x86-64
+        default: "-C target-cpu=x86-64-v2"
 
 permissions:
   contents: read
@@ -88,17 +86,5 @@ jobs:
             echo "## Pass $pass"
             echo '```'
             target/release/examples/time --best "$BEST" files/*.jpg
-            echo '```'
-          done | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Profile, by sampling the clock, since a cloud VM may give no hardware counters
-        if: inputs.profile
-        run: |
-          sudo apt-get install --yes --no-install-recommends "linux-tools-$(uname -r)" linux-tools-common
-          sudo sysctl -w kernel.perf_event_paranoid=-1
-          for name in madame-x great-wave; do
-            perf record --quiet -F 2999 -e cpu-clock -o "$name.data" -- target/release/examples/time --best "$BEST" "files/$name.jpg" > /dev/null
-            echo "## Where the time goes: $name.jpg"
-            echo '```'
-            perf report --stdio --no-children --sort symbol -i "$name.data" 2> /dev/null | grep -v '^#' | grep -v '^$' | head -25
             echo '```'
           done | tee -a "$GITHUB_STEP_SUMMARY"

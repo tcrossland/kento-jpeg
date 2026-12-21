@@ -4,9 +4,9 @@
 refused, and the requirements. This plan is how it gets built.
 
 **Current stage:** 7, all but done: kento's main has depended on 0.1.0 since 2026-12-21, and comic-spec's traces are
-still to be remade. Stages 1 to 4 are done and merged. Two things are owed from the stages between, and 0.1.0 was
-released without them by the user's decision: Stage 5's long fuzz run, whose time is still to be agreed, and Stage 6's
-x86_64 timings, without which it is judged on aarch64 and in Wasm only.
+still to be remade. Stages 1 to 4 are done and merged. One thing is owed from the stages between, and 0.1.0 was
+released without it by the user's decision: Stage 5's long fuzz run, whose time is still to be agreed. Stage 6's
+x86_64 timings were made on 2026-12-21, after the release.
 
 ## Shape
 
@@ -176,15 +176,17 @@ the standard most often got wrong, and the errors are small and far from their c
 
 ### Stage 6: speed
 
-- [ ] A bench (`benches/` or an example) over kento's originals, a progressive set and a 100-megapixel file,
-      against zune-jpeg 0.5.17 with vector code off, on aarch64 and x86_64. `examples/time.rs` is it, and aarch64
-      and Wasm are measured. x86_64 is not: `.github/workflows/time.yml`, started by hand, measures it.
+- [x] A bench (`benches/` or an example) over kento's originals, a progressive set and a 100-megapixel file,
+      against zune-jpeg 0.5.17 with vector code off, on aarch64 and x86_64. `examples/time.rs` is it;
+      `.github/workflows/time.yml`, started by hand, runs it on an x86_64 runner.
 - [x] Profile, then tune what the profile names. Candidates: the Huffman tables' widths, the IDCT's sparse
       shortcuts, colour conversion by table or by multiply, bounds checks the compiler can't remove from the
       inner loops (fixed-size arrays and chunked iteration, never `unsafe`).
 - [x] Every corpus hash unchanged after each change, and the fuzz targets run again at the end.
-- [ ] The result against the 1.2× target recorded here; a shortfall is the user's to accept or not. Recorded for
-      aarch64 and Wasm in Stage 6's results, with no shortfall; x86_64 is owed.
+- [x] The result against the 1.2× target recorded here; a shortfall is the user's to accept or not. Recorded in
+      Stage 6's results: none on aarch64, in Wasm or on x86_64 at `x86-64-v2`. At Rust's default `x86-64` the
+      sequential files miss it, and the user accepted that on 2026-12-21, with the README telling x86_64 callers
+      to build for `x86-64-v2`.
 
 **Model:** Fable 5.2. It is a trial with no fixed answer, and each change must keep the pixels exact.
 
@@ -500,12 +502,51 @@ lets the compiler use vector registers for the same loops:
 **Fuzzing.** On `ee885c3` but for comments, two workers for three minutes each: `open_decode` 1,732,828 inputs,
 `agree` 948,830 and `agree_made` 295,086. No panic and no disagreement.
 
-**Owed.** x86_64, natively. Until then the target is met on aarch64 and in Wasm only. The Time workflow
-(`.github/workflows/time.yml`), started by hand, runs `examples/time.rs` over the same 20 files on a GitHub x86_64
-runner, twice, so its ratios show how far a shared runner moves them.
+**x86_64**, measured 2026-12-21 by the Time workflow (`.github/workflows/time.yml`) on GitHub's `ubuntu-26.04`
+runners, each an AMD EPYC 7763 with 4 CPUs, over the same 20 files, each timed twice in the run. Milliseconds are
+the better of the two passes, built for `x86-64-v2` (run 50894024504). The last column is the same files built at
+Rust's default `x86-64` (run 50891357020).
+
+| File | Megapixels | kento-jpeg | zune-jpeg | Ratio, two passes | Ratio at `x86-64` |
+| --- | --- | --- | --- | --- | --- |
+| dance-class | 14.8 | 123.5 | 116.7 | 1.07 / 1.05 | 1.37 / 1.38 |
+| glittering-sea | 55.6 | 451.0 | 422.1 | 1.05 / 1.06 | 1.40 / 1.41 |
+| great-wave | 10.0 | 58.1 | 55.5 | 1.04 / 1.04 | 1.26 / 1.27 |
+| madame-x | 9.3 | 48.0 | 43.5 | 1.10 / 1.10 | 1.40 / 1.41 |
+| wheat-field | 12.7 | 125.3 | 136.1 | 0.92 / 0.90 | 1.23 / 1.23 |
+| grande-jatte-study | 2.6 | 26.7 | 27.5 | 0.97 / 0.97 | 1.07 / 1.08 |
+| harvesters | 10.7 | 58.4 | 55.6 | 1.05 / 1.05 | 1.30 / 1.31 |
+| mada-primavesi | 11.1 | 66.7 | 64.4 | 1.03 / 1.03 | 1.26 / 1.27 |
+| mona-lisa | 5.4 | 36.8 | 36.2 | 1.01 / 1.01 | 1.22 / 1.22 |
+| red-fuji | 10.3 | 57.4 | 56.0 | 1.02 / 1.02 | 1.27 / 1.27 |
+| rhinoceros | 11.6 | 63.0 | 72.2 | 0.86 / 0.87 | 1.12 / 1.12 |
+| takiyasha | 7.7 | 43.0 | 40.0 | 1.07 / 1.06 | 1.29 / 1.29 |
+| young-woman | 13.3 | 66.5 | 77.6 | 0.85 / 0.85 | 1.09 / 1.09 |
+| sailing-boats-evening | 125.8 | 693.9 | 651.4 | 1.06 / 1.06 | 1.26 / 1.27 |
+| sailing-boats-mist | 127.2 | 720.2 | 683.4 | 1.05 / 1.05 | 1.23 / 1.23 |
+| sailing-boats-night | 125.3 | 754.4 | 709.5 | 1.06 / 1.06 | 1.24 / 1.23 |
+| sudden-shower, progressive | 2.5 | 92.5 | 112.4 | 0.82 / 0.82 | 0.86 / 0.85 |
+| great-wave, made progressive | 10.0 | 182.4 | 192.1 | 0.95 / 0.94 | 0.99 / 0.99 |
+| mona-lisa, made progressive | 5.4 | 98.3 | 120.5 | 0.80 / 0.81 | 0.86 / 0.87 |
+| glittering-sea, made progressive | 55.6 | 1286.6 | 1415.7 | 0.91 / 0.90 | 0.98 / 0.99 |
+
+At `x86-64-v2` every file is inside the target, the worst at 1.10. At `x86-64` thirteen of the sixteen
+sequential files miss it, by up to 1.41. Built for `x86-64`, the inverse DCT does its 32-bit multiplies with SSE2's
+`pmuludq`, two multiplies and the shuffles between them for four lanes, 130 in all, and is 3,121 instructions long;
+for `x86-64-v2` it uses SSE4.1's `pmulld`, 78 in all, and is 1,693. `x86-64-v3` (run 50894029380) was no faster
+than `x86-64-v2`, its ratios 0.78 to 1.10. A fourth run at `x86-64` landed on an AMD EPYC 9V74 and gave 1.05 to
+1.32 on the sequential files, so the shortfall isn't one CPU's. The two passes of a run agree within 0.02 but on
+the sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06 to 1.07.
 
 ## Deviations
 
+- **Stage 6 on x86_64, accepted at `x86-64-v2`.** The user chose on 2026-12-21 to document `x86-64-v2` rather than
+  change the arithmetic for x86_64. The README tells x86_64 callers to build for it, with a `.cargo/config.toml` for
+  every x86_64 target and nothing else, which `cargo build -v` showed passing `-C target-cpu=x86-64-v2` for
+  `x86_64-unknown-linux-gnu` and nothing for `aarch64-apple-darwin`; the brief says the target on x86_64 is for that
+  level. The Time workflow builds for it unless given other `rustflags`, and its `perf` step is gone: on the runner
+  it gave addresses with no names. The 16-bit inverse DCT that `pmaddwd` would suit stays untried; it would serve
+  callers who keep Rust's default.
 - **The Time workflow.** For Stage 6's owed x86_64 figure. `examples/time_files.py` takes the originals through kento's
   `bench/originals.py` at a pinned commit, which checks each file's SHA-256. Where a museum serves another file of the
   same picture, it rebuilds the recorded one with `jpegtran` if it can, and marks the row if not: the Met's great-wave
