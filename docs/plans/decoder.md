@@ -527,6 +527,9 @@ runner, twice, so its ratios show how far a shared runner moves them.
   summary, and the plan's wording on the hashes. Left: a note in the workflow that its first run waits for main,
   since GitHub dispatches a new workflow only from the default branch; and nothing to add on museums refusing a runner,
   which now fails the run.
+- **The Time workflow, re-run.** Thorough, on `d52faad..613f109`, the Warning's fix. The reviewer (Sonnet, 59 s, 38,000
+  tokens) found no Critical finding and no Warning: a failure in the middle of a group or loop piped into `tee` now
+  fails the step. It made three optional Suggestions, none taken.
 - **After 0.1.0, the corpus grew by two.** `420-no-jfif.jpg` and `420-progressive-no-jfif.jpg` are `420` and
   `420-progressive` less their JFIF segment. Until them, the corpus's one YCbCr file without that segment was
   `444-dqt-between.jpg`, which is made of chosen blocks, extended sequential and 4:4:4. `djpeg`, kento-jpeg and

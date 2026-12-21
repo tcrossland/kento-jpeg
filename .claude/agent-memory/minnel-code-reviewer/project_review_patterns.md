@@ -48,5 +48,8 @@ Seen in the Stage 1 review and its re-run (branch feat/headers, 2026-12-21). Re-
   with no `shell:` is `bash -e {0}` without pipefail, so the pipeline's status is tee's. Reproduce with
   `bash -e -c '{ echo a; false; } | tee /dev/null'` (exit 0) against `bash --noprofile --norc -eo pipefail -c ...`
   (exit 1). Check every such step in `.github/workflows/`, since the failing command is the one the job exists for.
+  Fix confirmed on the re-run: `defaults.run.shell: bash` works, and a failure in the MIDDLE of a `{ ...; } | tee` group
+  or `for ... done | tee` loop fails too (the pipeline subshell inherits -e; tested, bash 3.2 here). Still masked: a
+  failure inside `$(...)` used as an `echo` argument (cosmetic, empty summary text).
   Also: a new `workflow_dispatch` workflow generally can't be dispatched from a branch until the file is on the default
   branch (as I understand GitHub; not verified here), so its first real run comes after merge.
