@@ -258,4 +258,4 @@ AC coefficients is one such, and `idct` has no use for it, since it does eight c
   several channels' later DC bits that names a DC table never defined, which such a scan doesn't use. `fuzz/`'s own test
   runs 3,000 made files without a fuzzer. (Stages 1, 2 and 5)
 - **CI:** build, test, clippy and fmt on macOS aarch64, Linux aarch64, Linux x86_64 and `wasm32-wasip2` under
-  Wasmtime, with overflow checks on. A weekly job runs each fuzz target for an hour. (Stages 0 and 5)
+  Wasmtime, with overflow checks on. A job runs each fuzz target for an hour twice a week. (Stages 0 and 5)
