@@ -1,0 +1,6 @@
+# The decoder is integers throughout (CLAUDE.md's invariants): a float anywhere in the crate is refused, since
+# float results are where platforms differ. `src/lib.rs` denies float arithmetic too.
+disallowed-types = [
+    { path = "f32", reason = "the decoder is integers only" },
+    { path = "f64", reason = "the decoder is integers only" },
+]

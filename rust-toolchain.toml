@@ -1,0 +1,5 @@
+# One compiler everywhere: the decoded bytes must not depend on which Rust built the crate.
+[toolchain]
+channel = "1.100.0"
+components = ["clippy", "rustfmt"]
+profile = "minimal"

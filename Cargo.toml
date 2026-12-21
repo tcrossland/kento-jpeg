@@ -1,0 +1,27 @@
+[package]
+name = "kento-jpeg"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "A scalar JPEG decoder in integers, with no dependencies and no unsafe: the same bytes on every platform."
+license = "Apache-2.0"
+repository = "https://github.com/tcrossland/kento-jpeg"
+keywords = ["jpeg", "decoder", "image", "deterministic"]
+categories = ["multimedia::images", "multimedia::encoding"]
+# The source and the notices it must carry. The corpus, the fuzz targets and the docs stay in the repository.
+include = ["/src/", "/README.md", "/LICENSE", "/NOTICE", "/licences/", "/CHANGELOG.md"]
+
+# None, and none to be added: nothing else's release may change a pixel (CLAUDE.md's invariants).
+[dependencies]
+
+[dev-dependencies]
+sha2 = "0.11.3"
+# The second oracle (docs/brief.md): pinned, since the tests hold it to the corpus's hashes at this version only.
+zune-jpeg = "=0.5.17"
+
+# The tests' release build, with the checks a release build drops: an overflow or a failed debug assertion on any
+# file is a bug, and the tests must find it at the speed the release runs at.
+[profile.checked]
+inherits = "release"
+overflow-checks = true
+debug-assertions = true

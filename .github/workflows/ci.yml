@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:   # runs macOS too, to check a branch there before it merges
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # The platforms the decoder must agree on. The corpus tests compare every file's pixels with the hashes in
+    # tests/corpus/, so every job passing means every job decoded the same bytes. macOS runners can queue for
+    # minutes, so a pull request runs Linux on both architectures, and macOS joins on pushes to main and runs
+    # started by hand.
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"runner":"ubuntu-26.04-arm","arch":"aarch64"},{"runner":"ubuntu-26.04","arch":"x86_64"}]' || '[{"runner":"ubuntu-26.04-arm","arch":"aarch64"},{"runner":"ubuntu-26.04","arch":"x86_64"},{"runner":"macos-latest","arch":"arm64"}]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      CARGO_INCREMENTAL: 0   # a CI build gains nothing from incremental files, and they would swell the cache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the runner is the architecture this job stands for
+        run: test "$(uname -m)" = "${{ matrix.arch }}"
+      - name: Install the toolchain rust-toolchain.toml names
+        run: rustup toolchain install --no-self-update
+      - name: Cache Cargo's downloads and the dev-dependencies' builds
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: cargo-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-${{ matrix.arch }}-
+      - name: Format
+        run: cargo fmt --check
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Build
+        run: cargo build --locked --release
+      - name: Package the crate as crates.io would take it, and build it from the package alone
+        # A file the code needs that Cargo.toml's `include` leaves out fails here, not after a publish
+        run: cargo publish --dry-run --locked
+      - name: Test, debug build
+        run: cargo test --locked
+      - name: Test, release build with overflow checks and debug assertions on
+        run: cargo test --locked --profile checked
+
+  wasm:
+    # wasm32-wasip2 is a machine unlike the others, with a 32-bit usize, so it tests the same-bytes claim where
+    # an index or a size computed in usize could differ.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain rust-toolchain.toml names, with the wasm32-wasip2 target
+        run: rustup toolchain install --no-self-update && rustup target add wasm32-wasip2
+      - name: Install Wasmtime 52.0.0, checked against the SHA-256 GitHub records for its release asset
+        uses: ./.github/actions/wasmtime
+      - name: Cache Cargo's downloads and the dev-dependencies' builds
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: cargo-wasm32-wasip2-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: cargo-wasm32-wasip2-
+      - name: Lint, for wasm32-wasip2
+        run: cargo clippy --locked --target wasm32-wasip2 --all-targets -- -D warnings
+      - name: Test, in Wasm under Wasmtime
+        # The tests find the corpus at the same path inside the module as outside.
+        env:
+          CARGO_TARGET_WASM32_WASIP2_RUNNER: wasmtime run --dir ${{ github.workspace }}::${{ github.workspace }}
+        run: cargo test --locked --target wasm32-wasip2 --profile checked

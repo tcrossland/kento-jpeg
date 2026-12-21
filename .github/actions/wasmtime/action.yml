@@ -1,0 +1,18 @@
+name: Install Wasmtime
+description: >-
+  Wasmtime 52.0.0 for Linux x86_64, from its release, checked against the SHA-256 GitHub records for the asset,
+  and put on the PATH. CI runs the tests in Wasm under it.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        if [ "$(uname -m)" != x86_64 ]; then
+          echo "this installs Wasmtime for x86_64, and the runner is $(uname -m)" >&2
+          exit 1
+        fi
+        curl --fail --silent --show-error --location --output "$RUNNER_TEMP/wasmtime.tar.xz" \
+          https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.0/wasmtime-v52.0.0-x86_64-linux.tar.xz
+        echo "40b9eea23f28010d0de957433dd90bb55e00f985a130b96eb4c4255c8328dab7  $RUNNER_TEMP/wasmtime.tar.xz" | sha256sum --check
+        tar -xJf "$RUNNER_TEMP/wasmtime.tar.xz" -C "$RUNNER_TEMP"
+        echo "$RUNNER_TEMP/wasmtime-v52.0.0-x86_64-linux" >> "$GITHUB_PATH"

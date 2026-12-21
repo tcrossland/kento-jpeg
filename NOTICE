@@ -1,0 +1,9 @@
+kento-jpeg
+Copyright 2026 Tomas Crossland
+
+This software is based in part on the work of the Independent JPEG Group.
+
+kento-jpeg decodes to the pixels libjpeg-turbo gives, so its inverse DCT, chroma upsampling and colour conversion
+repeat the fixed-point arithmetic of the Independent JPEG Group's software, as libjpeg-turbo carries it. That
+software's terms ask that its README accompany any source based on it: it is licences/README.ijg, unaltered. The
+code here is Rust written for this crate; no file of the IJG's or libjpeg-turbo's is included or modified.
