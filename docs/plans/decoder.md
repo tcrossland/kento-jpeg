@@ -347,7 +347,8 @@ refusal files, with no panic; and 25.7 million in 61 s on `260969d`, after the r
   `cargo test --profile checked` (31 passed), `cargo test --target wasm32-wasip2 --profile checked` under
   Wasmtime 51.0.2 (31 passed), `cargo clippy --all-targets -- -D warnings` natively and for `wasm32-wasip2`,
   the same for `fuzz/`, and `cargo fmt --check`, all clean. The same commands were clean on `18657cd`, with 28
-  tests, before the review.
+  tests, before the review. They were clean again on `30a0463`, with 31 tests, after the re-run's fixes and
+  the two 4:4:0 files.
 - **Stage 1, pre-merge review.** `a536103..18657cd`, thorough. `/code-review` at high found nothing it graded
   important. The reviewer (Sonnet, 6 min 25 s, 136,000 tokens) found no Critical finding, eight Warnings and
   eight Suggestions. Fixed in `3614483`: the memory of a sequential file in several scans, an undefined
