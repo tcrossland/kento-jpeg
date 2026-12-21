@@ -255,7 +255,7 @@ fn sequential(input: &mut Input, picture: &Picture) -> Vec<Scan> {
 }
 
 /// A progressive file's scans: for each group of channels' DC, and each band of a channel's AC, a scan to some bit and
-/// one for each bit after it, all in any order that has a channel's first DC scan before its AC. At most 84.
+/// one for each bit after it, all in any order that has a channel's first DC scan before its AC. At most 80.
 fn progressive(input: &mut Input, picture: &Picture) -> Vec<Scan> {
     let lowest = if picture.channels.len() == 1 { 14 } else { 5 };
     // each run of scans in reverse, so the next is its last
@@ -313,9 +313,11 @@ fn size(value: i32) -> u32 {
 }
 
 /// A scan's data as it is written: the bits, and the blocks waiting to be coded as one run, with the later bits of
-/// their coefficients.
+/// their coefficients. `sixteens` has every sixteen zeros of a band coded as such, those that end it too, where the
+/// plainest is to end the block.
 struct Data {
     bits: Writer,
+    sixteens: bool,
     run: u32,
     held: Vec<bool>,
 }
@@ -366,6 +368,11 @@ impl Data {
             self.bits.value(value, size(value));
             zeros = 0;
         }
+        while self.sixteens && zeros > 15 {
+            self.end_run(code);
+            self.symbol(code, 0xF0);
+            zeros -= 16;
+        }
         if zeros > 0 {
             self.run += 1;
             if !runs {
@@ -384,7 +391,7 @@ impl Data {
                 zeros += 1;
                 continue;
             }
-            while zeros > 15 && last_new.is_some_and(|last| place <= last) {
+            while zeros > 15 && (self.sixteens || last_new.is_some_and(|last| place <= last)) {
                 self.end_run(code);
                 self.symbol(code, 0xF0);
                 self.all(&mut later);
@@ -399,6 +406,12 @@ impl Data {
             self.bits.put((value > 0).into(), 1);
             self.all(&mut later);
             zeros = 0;
+        }
+        while self.sixteens && zeros > 15 {
+            self.end_run(code);
+            self.symbol(code, 0xF0);
+            self.all(&mut later);
+            zeros -= 16;
         }
         if zeros > 0 || !later.is_empty() {
             self.run += 1;
@@ -436,8 +449,10 @@ fn scan(
     body.extend([scan.first as u8, scan.last as u8, bits]);
     let mut out = segment(0xDA, &body);
 
+    let sixteens = input.once_in(4);
     let new = || Data {
         bits: Writer::default(),
+        sixteens,
         run: 0,
         held: Vec::new(),
     };

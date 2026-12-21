@@ -23,7 +23,8 @@ pub fn pixels(file: &[u8]) -> Result<Vec<u8>, Error> {
     open(file, LIMITS)?.decode()
 }
 
-/// Whether a file was refused for a block that has no reference pixels, which zune-jpeg decodes all the same.
+/// Whether a file was refused for a block that has no reference pixels, which zune-jpeg decodes all the same. It goes
+/// by the ends of kento-jpeg's messages: were one to change, `made_agrees` would panic at the first such file.
 pub fn out_of_range(refusal: &Error) -> bool {
     matches!(refusal, Error::Damaged { why, .. }
         if ["once it is dequantised", "its inverse transform", "before it is clamped"]
@@ -35,7 +36,8 @@ pub fn out_of_range(refusal: &Error) -> bool {
 /// zune-jpeg 0.5.17 refuses such a file or gives other pixels than `djpeg` (`docs/plans/decoder.md`, Stage 3).
 pub fn checkable(file: &[u8]) -> bool {
     let mut at = 2;
-    // the file decoded, so a frame header comes before its first scan and every length is right
+    // the file decoded, so a frame header comes before its first scan, every length is right, and no marker without
+    // a length comes before it: kento-jpeg refuses those there
     while !(0xC0..=0xC2).contains(&file[at + 1]) {
         // a marker may have any number of 0xFF bytes before its code
         at += match file[at + 1] {
@@ -52,7 +54,8 @@ pub fn checkable(file: &[u8]) -> bool {
 ///
 /// zune-jpeg 0.5.17 also refuses a scan of several channels' later DC bits that names a DC Huffman table no segment
 /// has defined. Such a scan reads bits and no codes, so `djpeg` decodes it, and so does kento-jpeg. It refuses a scan
-/// that needs a table it doesn't have, so no other file it decodes gets that refusal.
+/// that needs a table it doesn't have, so no other file it decodes gets that refusal. Were it to stop, this would not
+/// see it: its own tests hold that refusal.
 pub fn agree(file: &[u8], pixels: &[u8]) {
     if !checkable(file) {
         return;
