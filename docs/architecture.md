@@ -83,13 +83,15 @@ was found at. Every refusal is one of these, never a panic.
 `NotJpeg` has none: its fault is the file's first bytes.
 `tests/refused/expected.txt` holds the whole message for each file there.
 
-The header reader is strict where libjpeg-turbo only warns: bytes between segments, a reserved marker, a TEM
-marker, an Adobe colour transform the channels don't have, a sequential scan whose header doesn't say
-coefficients 0 to 63 whole, and scans out of order are refused. `djpeg` 3.2.2 decodes a file with a TEM marker
-before its frame header, or with other spectral fields in a sequential scan's header, to the pixels of the file
-without them. Where libjpeg-turbo decides
-silently, the reader decides the same: three channels with neither a JFIF nor an Adobe marker are RGB if their
-ids are `R`, `G`, `B` and YCbCr otherwise, and a JFIF marker wins over an Adobe one.
+The header reader refuses some files libjpeg-turbo 3.2.2 decodes. Where libjpeg-turbo warns: bytes between
+segments (`next_marker` in its `src/jdmarker.c`), a sequential scan whose header doesn't say coefficients 0 to
+63 whole (`start_pass_huff_decoder` in `src/jdhuff.c`), and scans out of order. Where it says nothing: a TEM
+marker or a restart marker before the first scan, which `read_markers` in `src/jdmarker.c` skips, and a DAC
+segment in a Huffman file, which it reads and never uses. `djpeg` decodes a file with a TEM marker before its
+frame header, or with other spectral fields in a sequential scan's header, to the pixels of the file without
+them. A marker the format keeps unused is refused by both. Where libjpeg-turbo decides silently, the reader
+decides the same: three channels with neither a JFIF nor an Adobe marker are RGB if their ids are `R`, `G`, `B`
+and YCbCr otherwise, and a JFIF marker wins over an Adobe one.
 
 ## Limits, work and memory
 
@@ -123,9 +125,9 @@ byte of the first scan's header, which says how many channels that scan holds:
   upsampling to it.
 
 So a sequential file with its channels in one scan takes 3 bytes a pixel, and a progressive one, or a sequential
-one in several scans, 5 (grey), 6 (4:2:0), 7 (4:2:2 and 4:4:0), 9 (4:4:4) or 11 (four full channels). At kento's 150-megapixel limit the worst are 1.35 GB for 4:4:4 and 1.65 GB
-for four full channels; at the largest size the format allows, 65,535 a side, 47 GB, which is what `Limits` is
-for. zune-jpeg holds the same two bytes a coefficient: measured on 2026-12-21, a 55.6-megapixel progressive
+one in several scans, 5 (grey), 6 (4:2:0), 7 (4:2:2 and 4:4:0), 9 (4:4:4) or 11 (four full channels). At kento's
+150-megapixel limit the worst are 1.35 GB for 4:4:4 and 1.65 GB for four full channels; at the largest size the
+format allows, 65,535 a side, 47 GB, which is what `Limits` is for. zune-jpeg holds the same two bytes a coefficient: measured on 2026-12-21, a 55.6-megapixel progressive
 4:4:4 file peaked at 496 MB against 501 MB by this formula, and a 125.8-megapixel 4:2:0 one at 744 MB against
 754 MB.
 

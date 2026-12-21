@@ -3,7 +3,8 @@
 2026-12-21. The brief is [../brief.md](../brief.md): what the crate is, the reference pixels, what is read and
 refused, and the requirements. This plan is how it gets built.
 
-**Current stage:** 1, built, waiting on the pre-merge review. Stage 0
+**Current stage:** 1, built and reviewed, not merged. Before Stage 2 the user settles the rule for samples out
+of range and the licence expression (Deviations). Stage 0
 is done but for the x86_64 timings, owed before Stage 6 is judged.
 
 ## Shape
@@ -110,6 +111,12 @@ Sonnet 5.5 if the refusal files are written first and each check has a test.
       with the marker's number checked.
 - [ ] The fuzz target reaches `header::scan`, `header::Progress` and `Header::memory` through `decode`: until
       then only unit tests reach them (owed from Stage 1's review).
+- [ ] A channel is dequantised with the table in force at its first scan, whatever a later DQT says:
+      `latch_quant_tables` in libjpeg-turbo's `src/jdinput.c` copies it there. A file built from bytes with a
+      DQT between scans holds decoding to it.
+- [ ] Licence: for each part translated from a libjpeg-turbo file and not written from the standard
+      (`src/jidctint.c` for the IDCT, `src/jdcolor.c` for the colour), name the file and its copyright holders
+      in `NOTICE`, and correct `NOTICE`'s sentence that the code was written for this crate.
 - [ ] `idct`: libjpeg-turbo's accurate integer IDCT step for step, dequantising as it goes, with its exact
       shortcut for a column of zero AC coefficients. Unit tests on single-block files against `djpeg`.
 - [ ] `colour`: grey to RGB, YCbCr to RGB in libjpeg-turbo's fixed point, RGB copied.
@@ -124,6 +131,8 @@ which part is wrong; the single-block IDCT tests are what make Sonnet 5.5 plausi
       (the alternating bias) and its edge rule. A baseline file keeps only the rows of samples the filter needs.
 - [ ] Non-interleaved sequential scans, and pictures whose sides aren't a multiple of the block size.
 - [ ] CMYK and YCCK to RGB with the arithmetic the brief gives.
+- [ ] Licence: as in Stage 2, for `upsample` if it is translated from `src/jdsample.c`, and for the CMYK
+      arithmetic, which follows zune-jpeg.
 - [ ] Every baseline corpus file matches its hash.
 
 **Model:** Sonnet 5.5. One place to change and a hash to match. Move to Opus 5.5 if the edges of odd-sized
@@ -280,33 +289,58 @@ the chroma's, not the factors themselves. Five corpus files hold it to that. Sev
 hold at most ten blocks a unit, as the standard says.
 
 **Progressive memory, for decision 6.** Two bytes a coefficient: 9 bytes a pixel in all for 4:4:4 and 6 for
-4:2:0, against 3 for a baseline file (docs/architecture.md has the derivation). At 150 megapixels that is
+4:2:0, against 3 for a baseline file in one scan (docs/architecture.md has the derivation). At 150 megapixels that is
 1.35 GB for 4:4:4, and 1.65 GB for a four-channel file with every channel full. zune-jpeg, which kento decodes
 with today, holds the same: its measured peaks on two large progressive files are within 2% of the formula. So
 kento-jpeg would take no more memory for a progressive file than kento 0.7.0 does, and the recommendation is one
 pixel limit for all files, with no lower one for progressive.
 
 **Fuzzing.** `open_decode` ran 23.5 million inputs in 61 s on an Apple M2, seeded with the corpus and the
-refusal files, with no panic.
+refusal files, with no panic; and 25.7 million in 61 s on `260969d`, after the review's fixes, with none.
 
 ## Deviations
 
-- **Stage 1, the corpus grew.** 23 files joined it, 93 in all: five with doubled sampling factors, and sizes 3,
-  4 and 5 pixels a side in each layout, since libjpeg-turbo smooths chroma only where it is stored more than two
-  samples wide (from its source as remembered; these files fix it for Stage 3). zune-jpeg 0.5.17 gives all 90
-  `djpeg` hashes.
+- **Stage 1, the corpus grew.** 25 files joined it, 95 in all: five with doubled sampling factors; sizes 3, 4
+  and 5 pixels a side in each layout, since libjpeg-turbo smooths 4:2:2 and 4:2:0 chroma only where it is stored
+  more than two samples wide (`jinit_upsampler` in its `src/jdsample.c`); and 4:4:0 files 1 and 2 pixels wide,
+  since that test doesn't apply to 4:4:0. zune-jpeg 0.5.17 gives all 92 `djpeg` hashes.
 - **Stage 1, the refusals are bytes in tests as well as files.** `tests/refused/` holds 13 files a real encoder
   made, with the message for each in `expected.txt`. Refusals no encoder will write (a table numbered past the
   fourth, scans out of order) are built from bytes in `src/header.rs`'s unit tests.
-- **Stage 1, Huffman tables.** A table that uses the code of all ones is refused, as libjpeg-turbo refuses it
-  (from its source as remembered, not checked against `djpeg`; Stage 2 checks it when tables are built).
+- **Stage 1, Huffman tables.** A table that uses the code of all ones is refused, as libjpeg-turbo refuses it:
+  `jpeg_make_d_derived_tbl` in its `src/jdhuff.c` refuses a table whose next code after a length doesn't fit in
+  that length. Not yet run against `djpeg`; Stage 2 does when tables are built.
 - **Stage 1, a sequential file in several scans holds its coefficients.** Its first scan can't be turned to
   pixels until the others are read, so `Header::memory` charges it as a progressive file, from the channel count
   in the first scan's header. This is no more than a progressive file takes, so decision 6 stands. Stage 2 may
   hold less (a byte a sample) and must not hold more.
-- **Stage 1, stricter than `djpeg` in three places the brief now names.** A TEM marker, a marker the format
-  keeps unused, and a sequential scan whose header gives other spectral fields than 0 to 63 whole are refused;
-  `djpeg` warns and decodes the last, and skips a TEM marker.
+- **Stage 1, stricter than `djpeg` in five places the brief names.** Refused here and decoded by `djpeg`:
+  bytes between segments and a sequential scan with other spectral fields than 0 to 63 whole, on which it
+  warns; a TEM marker, a restart marker before the first scan, and a DAC segment in a Huffman file, which it
+  passes over in silence. A marker the format keeps unused is refused by both (`read_markers` in
+  `src/jdmarker.c`); an earlier version of the brief said `djpeg` decoded it.
+- **Stage 1, libjpeg-turbo's source.** Claims about what libjpeg-turbo does are now read from its source at
+  tag 3.2.2 (commit `1c00544`), cloned outside this repository, and cite the file and function.
+- **Stage 1, 4:4:0 is smoothed at any width.** The plan had said chroma is smoothed only where stored more than
+  two samples wide. `jinit_upsampler` applies that test to 4:2:2 and 4:2:0 alone. `1x16-440.jpg` and
+  `2x16-440.jpg` hold Stage 3 to it: `djpeg -nosmooth` changes 39 and 67 bytes of their output.
+- **Stage 1, samples out of range: found, rule not yet settled.** libjpeg-turbo's C IDCT (`jpeg_idct_islow` in
+  `src/jidctint.c`) looks its result up through `RANGE_MASK`, which clamps a sample only while it is within
+  −512 to 511 before the level shift and wraps beyond; the vector IDCTs saturate. On this Mac (aarch64, NEON),
+  a noise picture at quality 100 with every quantisation value overwritten decodes differently with
+  `JSIMD_FORCENONE=1` from a value of 5 up (449 of 12,288 bytes, then more), with no warning. A model of the C
+  arithmetic matched `djpeg` with the vector code off on every file tried, and every block the two paths
+  differed on was outside the range. All 92 corpus files decode the same on both paths. `cjpeg -quality 1`
+  without `-baseline` reached −527 and 513 on three of 150 synthetic two-level pictures, and `djpeg`'s two
+  paths differ on those files; with 8-bit tables the widest of 4,500 files was 460. The rule is the user's to
+  settle before Stage 2.
+- **Stage 1, the licence expression.** `Apache-2.0 AND IJG` is proposed for `Cargo.toml`, not yet written.
+  cargo packages and dry-run publishes the crate with it, and `IJG` is in the SPDX list.
+- **Stage 1, pre-merge review, re-run.** `18657cd..260969d`, thorough. `/code-review` at high found nothing it
+  graded important. The reviewer (Sonnet, 3 min 18 s, 87,000 tokens) found no Critical finding, three Warnings
+  and four Suggestions. Fixed since: the brief's and architecture's account of what `djpeg` does with each
+  marker, the restart marker missing from that list, and a unit test that needed the corpus in the published
+  crate. Left: the Layout line in `CLAUDE.md`, and the wording of the DAC and DNL refusals.
 - **Stage 1, the memory figure is not public.** `Header::memory` is internal until kento's integration says
   whether a caller needs it.
 - **Stage 1, checks run.** On `3614483`, macOS aarch64: `cargo build --release`, `cargo test` (31 passed),
@@ -323,9 +357,10 @@ refusal files, with no panic.
   target covers in Stage 2.
 - **Stage 0, the reference command.** The hashes are of `djpeg -rgb -ppm`, not `djpeg` with no options: `-rgb`
   makes a grey file's output three channels, which the decoder's output always is, and changes nothing else.
-- **Stage 0, the edges.** What libjpeg-turbo's upsampling does at a picture's edges can't be read off `djpeg`'s
-  output alone, and Homebrew ships no source. The corpus has odd-sized files in every layout, down to 1 × 1,
-  which fix the answer; Stage 3 writes the rule down when it matches them.
+- **Stage 0, the edges.** What libjpeg-turbo's upsampling does at a picture's edges wasn't read in Stage 0. It
+  is in `h2v1_fancy_upsample`, `h2v2_fancy_upsample` and `h1v2_fancy_upsample` in `src/jdsample.c`, with the
+  rows of context `src/jdmainct.c` gives them. The corpus has odd-sized files in every layout, down to 1 × 1,
+  which hold Stage 3 to it.
 - **Stage 0, floats.** `clippy.toml` refuses the types `f32` and `f64` and `src/lib.rs` denies float arithmetic,
   in place of a list of float methods: the decoder has no use for a float at all.
 - **Stage 0, checks run.** On the tree of the commit that adds the corpus, macOS aarch64: `cargo build --release`,

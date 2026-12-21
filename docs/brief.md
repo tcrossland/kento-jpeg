@@ -60,9 +60,10 @@ A progressive file whose scans leave a coefficient unfinished is refused. libjpe
 blocks from their neighbours; matching that would add a second reconstruction path for files that are, in
 effect, cut short.
 
-Some files libjpeg-turbo decodes with a warning are refused too, since a file that breaks the format's rules is
-damaged: bytes between segments, a marker the format keeps unused or a TEM marker, and a sequential file's scan
-whose header doesn't say it codes every coefficient whole.
+Some files libjpeg-turbo decodes are refused too, since a file that breaks the format's rules is damaged. It
+warns on bytes between segments and on a sequential file's scan whose header doesn't say it codes every
+coefficient whole. It skips, without a word, a TEM marker or a restart marker before the first scan, and a
+segment of arithmetic-coding conditioning in a Huffman file.
 
 ## Requirements
 

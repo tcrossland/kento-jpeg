@@ -5,7 +5,7 @@ metadata:
   type: project
 ---
 
-Seen in the Stage 1 review (branch feat/headers, 2026-12-21). Re-check against the current code before use.
+Seen in the Stage 1 review and its re-run (branch feat/headers, 2026-12-21). Re-check against the current code before use.
 
 - **Stricter than djpeg, unlisted in the brief.** The header reader refuses things libjpeg-turbo 3.2.2 only warns
   on (sequential scan with Ss/Se/Ah/Al not 0/63/0/0 decodes to the reference pixels; TEM marker 0xFF01 is
@@ -26,3 +26,13 @@ Seen in the Stage 1 review (branch feat/headers, 2026-12-21). Re-check against t
   added or moved.
 - **Plan's "checks run" record** names a commit by description, not hash, and can name one that lacks a file the
   record mentions. Compare `git diff <commit> HEAD --stat` to see what changed since.
+- **A doc says "libjpeg-turbo decodes this with a warning": run every item.** Re-run found the brief and
+  architecture list "a marker the format keeps unused" among them, but `djpeg` exits 1 on markers 0x02-0xBF, 0xC8 and
+  0xF0-0xFD ("Unsupported marker type"). TEM (0xFF01) and RST0-7 outside a scan are skipped silently (exit 0, no
+  message); DAC and DNL with a length are skipped too. A commit message saying "djpeg was run on a file with each"
+  did not make the list true. Loop over all 256 codes, before and after SOF, rather than sample.
+- **Unit tests in `src/` that read `tests/corpus/`** break `cargo test` on the packaged crate, since Cargo.toml's
+  `include` ships only `src/` and docs (`cargo package --list` shows it). Integration tests are simply absent there.
+- **libjpeg latches a channel's quantisation table at the channel's first scan** (progressive: a DQT between scans
+  is ignored; checked with djpeg on `420-progressive.jpg`, same pixels). Huffman tables are read per scan. Stage 2's
+  decoder must do the same; Stage 1 only checks the table exists.

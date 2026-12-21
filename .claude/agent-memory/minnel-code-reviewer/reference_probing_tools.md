@@ -19,3 +19,6 @@ Checked 2026-12-21 on the maintainer's macOS machine.
   Wasmtime. Cite the author's record for it if the source is unchanged; the Definition of Done doesn't name it.
 - Registry sources under `~/.cargo/registry/src/*/` hold each locked crate's own `Cargo.toml` for the licence
   check; look the exact version up, since the first match by name is often another version.
+- A byte-insertion loop over every marker code into a corpus file, run through `djpeg` and compared to the base
+  output, settles which markers the reference skips, warns on or refuses (2026-12-21). `djpeg` exit 0 with empty
+  stderr means silent; a 1.5M-input mutation loop over `open` in a scratch crate runs in about a minute.

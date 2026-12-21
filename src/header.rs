@@ -1734,6 +1734,10 @@ mod tests {
 
     #[test]
     fn the_corpus_files_have_the_layout_and_colour_their_names_give() {
+        // the published crate leaves the corpus out, and this test has nothing to read there
+        if !std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/corpus")).is_dir() {
+            return;
+        }
         let read = |name: &str| {
             let path = format!("{}/tests/corpus/{name}.jpg", env!("CARGO_MANIFEST_DIR"));
             let header = header(&std::fs::read(path).unwrap(), ANY).unwrap();
