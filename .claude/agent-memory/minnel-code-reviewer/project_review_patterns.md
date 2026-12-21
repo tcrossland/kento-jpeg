@@ -40,3 +40,7 @@ Seen in the Stage 1 review and its re-run (branch feat/headers, 2026-12-21). Re-
   files from a writer only covers what the writer emits: it never writes a ZRL that ends a band, an EOB run over 2^9,
   a picture over 50 px. Mutate the boundary comparisons in the decoder and see which survive. Also check doc counts
   like "At most 84" scans (`progressive` in `fuzz/src/made.rs` reaches 80 by my count).
+- **Adding corpus files leaves counted prose stale (no-JFIF branch, 2026-12-21).** `tests/corpus/README.md` says "`420`
+  and its ten variants" for the shared hash; count the lines with that hash in `expected.sha256` (13 with the no-JFIF
+  pair) after any corpus addition. Cheap checks that held: `expect.sh` and `make.sh` run in a scratch copy of the corpus
+  reproduce every hash and byte; `shasum -c expected.sha256` is meaningless (hashes are of the PPM, not the file).

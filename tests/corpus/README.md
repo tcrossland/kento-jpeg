@@ -82,14 +82,16 @@ It gives the same bytes each run. Each line of the script is a file and the swit
 - **`-tall`:** luma four blocks tall in a unit: 4:4:0 as `1x4,1x2,1x2`, and 4:2:0 as `4x4,2x2,2x2` with a scan a
   channel. `440-tall` decodes to the pixels of `440`. `420-tall` doesn't to those of `420`, since `cjpeg` stores
   other chroma for it. zune-jpeg 0.5.17 gives other pixels for the first and refuses the second.
+- **`-no-jfif`:** the file without the suffix, less its JFIF segment (bytes 2 to 19). It has no Adobe segment
+  either, so its channels are YCbCr because their ids aren't `R`, `G` and `B`. Each decodes to the pixels of `420`.
 - **A size first (`17x17-420`):** the small source of that size, in each layout, grey, and 4:2:0 progressive.
   libjpeg-turbo smooths 4:2:2 and 4:2:0 chroma only where it is stored more than two samples wide
   (`jinit_upsampler` in its `src/jdsample.c`), so the sizes 3, 4 and 5 fall each side of that.
 - **`1x16-440`, `2x16-440`:** 4:4:0 one and two pixels wide. `jinit_upsampler` has no width test for 4:4:0, so
   its chroma is smoothed at any width: `djpeg -nosmooth` gives other pixels for both files.
 
-Files that differ only in how the same coefficients are coded decode to the same pixels and share a hash: `420`
-and its ten variants with other tables, restarts and scans do.
+Files that differ only in how the same coefficients are coded decode to the same pixels and share a hash: `420`,
+its ten variants with other tables, restarts and scans, and the two with no JFIF segment do.
 
 ## The files make_blocks.rs makes
 

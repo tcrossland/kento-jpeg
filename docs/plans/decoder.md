@@ -504,6 +504,19 @@ lets the compiler use vector registers for the same loops:
 
 ## Deviations
 
+- **After 0.1.0, the corpus grew by two.** `420-no-jfif.jpg` and `420-progressive-no-jfif.jpg` are `420` and
+  `420-progressive` less their JFIF segment. Until them, the corpus's one YCbCr file without that segment was
+  `444-dqt-between.jpg`, which is made of chosen blocks, extended sequential and 4:4:4. `djpeg`, kento-jpeg and
+  zune-jpeg 0.5.17 give both new files the pixels of `420`. `make.sh` gave the bytes of every other file again.
+- **The no-JFIF files, checks run.** On the commit that adds them, before its last changes to this plan, the corpus's
+  README and the reviewer's notes, macOS aarch64: `cargo build --release`, `cargo test`, `cargo test --target
+  wasm32-wasip2 --profile checked` under Wasmtime 51.0.2 (84 passed and 1 doc-test each), `cargo clippy --all-targets
+  -- -D warnings` and `cargo fmt --check`, all clean.
+- **The no-JFIF files, review.** Thorough, on the whole branch from `69bdc48`, since it changes a script, and before
+  its commits were squashed into one. `/code-review` at high found nothing it graded important. The reviewer (Sonnet,
+  1 min 11 s, 46,000 tokens) found no Critical finding and no Warning, and made two Suggestions. One is taken: the
+  corpus's README names the new files among those that share a hash. Left: listing them in the unit test of the
+  corpus's layouts and colours, since their hashes already hold them to YCbCr.
 - **0.1.0, checks run.** On `ed4ce51`, macOS aarch64: `cargo build --release`, `cargo test`, `cargo test --profile
   checked` and `cargo test --target wasm32-wasip2 --profile checked` under Wasmtime 51.0.2 (84 passed and 1 doc-test
   each), `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo doc --no-deps` with warnings denied

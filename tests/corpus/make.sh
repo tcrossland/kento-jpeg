@@ -73,6 +73,12 @@ make grey-doubled wave -grayscale -sample 2x2
 make 440-tall wave -sample 1x4,1x2,1x2
 make 420-tall wave -sample 4x4,2x2,2x2 -scans source/separate.scans
 
+# no JFIF header: the 18 bytes after the start-of-image marker, cut out. With no Adobe segment either, the three
+# channels are YCbCr because their ids aren't R, G and B
+for name in 420 420-progressive; do
+  { head -c 2 "$name.jpg"; tail -c +21 "$name.jpg"; } > "$name-no-jfif.jpg"
+done
+
 # small and odd sizes, in each layout the size bears on. libjpeg-turbo smooths 4:2:2 and 4:2:0 chroma only where
 # it is stored more than two samples wide (jinit_upsampler in its src/jdsample.c), so the sizes 3 to 5 wide fall
 # each side of that
