@@ -11,5 +11,5 @@ decode to are in [`tests/corpus/`](tests/corpus/README.md).
 
 ## Licence
 
-Apache-2.0; see [LICENSE](LICENSE). This software is based in part on the work of the Independent JPEG Group; see
+`Apache-2.0 AND IJG`; see [LICENSE](LICENSE). This software is based in part on the work of the Independent JPEG Group; see
 [NOTICE](NOTICE) and [licences/README.ijg](licences/README.ijg).
