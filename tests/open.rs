@@ -81,6 +81,7 @@ fn a_picture_over_the_limits_is_too_large() {
     let too_large = Err(Error::TooLarge {
         width: 1200,
         height: 806,
+        at: 156,
     });
     assert_eq!(within(1200, 967_200), Ok(()));
     assert_eq!(within(1199, 967_200), too_large);
@@ -88,7 +89,7 @@ fn a_picture_over_the_limits_is_too_large() {
     // the height is checked against the side too
     assert_eq!(
         within(805, u64::MAX).map_err(|e| e.to_string()),
-        Err("it is 1200 × 806, over the limits it was opened with".into())
+        Err("it is 1200 × 806, over the limits it was opened with (byte 156)".into())
     );
 }
 

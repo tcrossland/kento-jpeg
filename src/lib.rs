@@ -42,15 +42,17 @@ pub struct Jpeg<'a> {
 /// - [`Error::NotJpeg`] if the file doesn't start with a start-of-image marker.
 /// - [`Error::NotRead`] if it is a JPEG of another kind: lossless, hierarchical, arithmetic-coded, with samples
 ///   that aren't 8-bit, with two channels or more than four, with its height in a DNL segment, in another chroma
-///   layout, with four channels and no Adobe marker, with an Adobe colour transform its channels don't have, or
-///   with a marker of a JPEG extension.
+///   layout, with a fourth channel not stored as the first is, with four channels and no Adobe marker, with an
+///   Adobe colour transform its channels don't have, or with a marker of a JPEG extension.
 /// - [`Error::TooLarge`] if the picture is over `limits` a side or in all. This is found from the frame header,
 ///   before anything after it is read.
 /// - [`Error::CutShort`] if the file ends inside its headers, or its last two bytes aren't an end-of-image marker.
-/// - [`Error::Damaged`] if the headers break the format's rules: bytes between segments, a segment too short or
-///   too long for what it holds, a marker out of place or one the format keeps unused, a width of 0, sampling
-///   factors outside 1 to 4, two channels with one id, a table numbered past the fourth, or a Huffman table with
-///   more codes than its lengths have room for.
+/// - [`Error::Damaged`] if the headers break the format's rules: bytes between segments, a stuffed zero byte
+///   outside a scan, a segment's length under two, a segment too short or too long for what it holds, a marker
+///   out of place or one the format keeps unused, a second frame header, a width of 0, sampling factors outside
+///   1 to 4, two channels with one id, a table numbered past the fourth, a quantisation table that is neither
+///   8-bit nor 16-bit, a Huffman table that is neither DC nor AC, or a Huffman table with over 256 codes or more
+///   codes than its lengths have room for.
 pub fn open(file: &[u8], limits: Limits) -> Result<Jpeg<'_>, Error> {
     let header = header::header(file, limits)?;
     if !file.ends_with(&[0xFF, 0xD9]) {

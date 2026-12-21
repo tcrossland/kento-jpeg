@@ -74,16 +74,20 @@ was found at. Every refusal is one of these, never a panic.
 | --- | --- | --- |
 | `NotJpeg` | The file doesn't start with a start-of-image marker | `it is not a JPEG: …` |
 | `NotRead { why, at }` | A JPEG of a kind the brief leaves out: lossless, hierarchical, arithmetic-coded, not 8-bit, another chroma layout, a fourth channel stored small, colour its markers don't settle | `<why>, which is not read (byte <at>)` |
-| `TooLarge { width, height }` | The picture is over the caller's `Limits` | `it is W × H, over the limits it was opened with` |
+| `TooLarge { width, height, at }` | The picture is over the caller's `Limits` | `it is W × H, over the limits it was opened with (byte <at>)` |
 | `CutShort { why, at }` | The file ends inside a segment, or its last two bytes aren't an end-of-image marker | `it is cut short: …`, or `it stops early or has bytes after its end: …` |
 | `Damaged { why, at }` | The file breaks the format's rules | `it is damaged: <why> (byte <at>)` |
 | `TooMuchWork { why, at }` | The file has more than `MOST_SCANS` scans | `it would take too much work: <why> (byte <at>)` |
 
 `at` is the offset of the marker of the segment at fault, or the file's length where the file's end is the fault.
+`NotJpeg` has none: its fault is the file's first bytes.
 `tests/refused/expected.txt` holds the whole message for each file there.
 
-The header reader is strict where libjpeg-turbo only warns: bytes between segments, a reserved marker, an Adobe
-colour transform the channels don't have, and scans out of order are refused. Where libjpeg-turbo decides
+The header reader is strict where libjpeg-turbo only warns: bytes between segments, a reserved marker, a TEM
+marker, an Adobe colour transform the channels don't have, a sequential scan whose header doesn't say
+coefficients 0 to 63 whole, and scans out of order are refused. `djpeg` 3.2.2 decodes a file with a TEM marker
+before its frame header, or with other spectral fields in a sequential scan's header, to the pixels of the file
+without them. Where libjpeg-turbo decides
 silently, the reader decides the same: three channels with neither a JFIF nor an Adobe marker are RGB if their
 ids are `R`, `G`, `B` and YCbCr otherwise, and a JFIF marker wins over an Adobe one.
 
@@ -103,18 +107,23 @@ to, and refuses a scan that codes a coefficient twice, refines one that isn't at
 codes a channel's AC coefficients before its DC. A sequential file's scans are held to the same record, so each
 channel is coded once.
 
-**Memory.** `Header::memory` gives the most bytes decoding holds beside the file, from the frame alone:
+**Memory.** `Header::memory` gives the most bytes decoding holds beside the file, from the frame and the first
+byte of the first scan's header, which says how many channels that scan holds:
 
 - the pixels: 3 bytes each;
-- for a progressive file, every coefficient: 2 bytes each, 128 a block, for each channel's blocks padded out to
-  whole units of the picture. That is 2 bytes a pixel for each full-size channel and half a byte for each
-  chroma channel at 4:2:0;
+- every coefficient, for a file that can't be turned to pixels until its last scan is read: 2 bytes each, 128 a
+  block, for each channel's blocks padded out to whole units of the picture. That is 2 bytes a pixel for each
+  full-size channel and half a byte for each chroma channel at 4:2:0. A progressive file is one such. So is a
+  sequential file whose first scan holds fewer channels than the frame: each channel of a sequential file is in
+  one scan, so the first scan holds them all or there are more scans to wait for;
 - the rows of samples held while a row of blocks is upsampled: for each channel, 8 rows a block down plus two
-  rows of context, each as wide as the channel's blocks. At the widest picture a JPEG can hold this is under
-  3 MB. Stage 3 holds the upsampling to it.
+  rows of context, each as wide as the channel's blocks. With one channel a row of blocks is one block tall;
+  with several it is as many as the channel's vertical factor, 4 at most. At the widest picture a JPEG can
+  hold, four channels with factors of 4, this is 4 × 34 × 65,536 bytes, under 9 MB. Stage 3 holds the
+  upsampling to it.
 
-So a baseline file takes 3 bytes a pixel, and a progressive one 5 (grey), 6 (4:2:0), 7 (4:2:2 and 4:4:0), 9
-(4:4:4) or 11 (four full channels). At kento's 150-megapixel limit the worst are 1.35 GB for 4:4:4 and 1.65 GB
+So a sequential file with its channels in one scan takes 3 bytes a pixel, and a progressive one, or a sequential
+one in several scans, 5 (grey), 6 (4:2:0), 7 (4:2:2 and 4:4:0), 9 (4:4:4) or 11 (four full channels). At kento's 150-megapixel limit the worst are 1.35 GB for 4:4:4 and 1.65 GB
 for four full channels; at the largest size the format allows, 65,535 a side, 47 GB, which is what `Limits` is
 for. zune-jpeg holds the same two bytes a coefficient: measured on 2026-12-21, a 55.6-megapixel progressive
 4:4:4 file peaked at 496 MB against 501 MB by this formula, and a 125.8-megapixel 4:2:0 one at 744 MB against

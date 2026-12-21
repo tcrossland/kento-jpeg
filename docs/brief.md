@@ -60,6 +60,10 @@ A progressive file whose scans leave a coefficient unfinished is refused. libjpe
 blocks from their neighbours; matching that would add a second reconstruction path for files that are, in
 effect, cut short.
 
+Some files libjpeg-turbo decodes with a warning are refused too, since a file that breaks the format's rules is
+damaged: bytes between segments, a marker the format keeps unused or a TEM marker, and a sequential file's scan
+whose header doesn't say it codes every coefficient whole.
+
 ## Requirements
 
 **Reproducible.**
@@ -79,9 +83,11 @@ effect, cut short.
 - Work is bounded by a count that is the same on every platform. Scans are limited to 100 (the limit
   zune-jpeg uses), because without a limit a progressive file's work is not bounded by its length: a scan of a
   150-megapixel picture can be about 150 bytes long and still visit every block.
-- Memory is a stated function of the header. A baseline file is decoded a row of blocks at a time. A progressive
-  file must hold its coefficients, two bytes a sample: 900 MB for 150 megapixels at 4:4:4, beside the 450 MB of
-  output. The caller's one pixel limit covers both kinds: kento takes as much for a progressive file today.
+- Memory is a stated function of the header. A baseline file with all its channels in one scan is decoded a row
+  of blocks at a time. A progressive file must hold its coefficients, two bytes a sample: 900 MB for 150
+  megapixels at 4:4:4, beside the 450 MB of output. So must a sequential file that spreads its channels over
+  several scans. The caller's one pixel limit covers every kind: kento takes as much for a progressive file
+  today.
 - Every refusal says what was wrong in plain words, and where in the file.
 
 **Performant.**

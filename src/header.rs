@@ -23,6 +23,7 @@ pub const MOST_SCANS: u32 = 100;
 
 /// The marker codes this module names. A marker is 0xFF and then its code.
 mod code {
+    pub const TEM: u8 = 0x01;
     pub const SOF0: u8 = 0xC0;
     pub const SOF1: u8 = 0xC1;
     pub const SOF2: u8 = 0xC2;
@@ -57,8 +58,8 @@ pub(crate) struct Segment<'a> {
     pub next: usize,
 }
 
-/// The segment whose marker is at byte `at` of the file. The start-of-image, end-of-image and restart markers
-/// stand alone, with no length and an empty body.
+/// The segment whose marker is at byte `at` of the file. The start-of-image, end-of-image, restart and TEM
+/// markers stand alone, with no length and an empty body.
 pub(crate) fn segment(file: &[u8], at: usize) -> Result<Segment<'_>, Error> {
     match file.get(at) {
         None => return Err(cut_short("the file ends where a marker should be", at)),
@@ -82,7 +83,10 @@ pub(crate) fn segment(file: &[u8], at: usize) -> Result<Segment<'_>, Error> {
     if code == 0 {
         return Err(damaged("there is a stuffed zero byte outside a scan", at));
     }
-    if matches!(code, code::RST0..=code::RST7 | code::SOI | code::EOI) {
+    if matches!(
+        code,
+        code::RST0..=code::RST7 | code::SOI | code::EOI | code::TEM
+    ) {
         return Ok(Segment {
             code,
             at,
@@ -343,7 +347,7 @@ fn colour(frame: &Frame, jfif: bool, adobe: Option<u8>, at: usize) -> Result<Col
             format!("its Adobe marker gives {count} channels the colour transform {transform}"),
             at,
         )),
-        (count, None) => unreachable!("a frame has one, three or four channels, not {count}"),
+        (count, None) => unreachable!("frame() refuses a frame of {count} channels"),
     }
 }
 
@@ -474,8 +478,9 @@ impl Tables {
     }
 }
 
-/// Everything before the first scan: the frame, its layout and colour, the tables defined so far, and the byte
-/// offset of the first scan's marker.
+/// Everything before the first scan: the frame, its layout and colour, the tables defined so far, the byte
+/// offset of the first scan's marker, and whether that scan leaves some of the frame's channels to later scans
+/// (`split`), as its first byte says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Header {
     pub frame: Frame,
@@ -483,6 +488,7 @@ pub(crate) struct Header {
     pub colour: Colour,
     pub tables: Tables,
     pub scan_at: usize,
+    pub split: bool,
 }
 
 /// The header of a file, read up to its first scan. The picture's size is checked against `limits` as soon as
@@ -511,6 +517,7 @@ pub(crate) fn header(file: &[u8], limits: Limits) -> Result<Header, Error> {
                     return Err(Error::TooLarge {
                         width: frame.width,
                         height: frame.height,
+                        at: part.at,
                     });
                 }
                 let layout = layout(&frame, part.at)?;
@@ -521,12 +528,17 @@ pub(crate) fn header(file: &[u8], limits: Limits) -> Result<Header, Error> {
                     return Err(damaged("it has a scan before any frame header", part.at));
                 };
                 let colour = colour(&frame, jfif, adobe, frame_at)?;
+                let frame_channels = frame.components.len();
                 return Ok(Header {
                     frame,
                     layout,
                     colour,
                     tables,
                     scan_at: part.at,
+                    split: part
+                        .body
+                        .first()
+                        .is_none_or(|&count| usize::from(count) != frame_channels),
                 });
             }
             code::DQT | code::DHT | code::DRI => tables = tables.after(&part)?,
@@ -549,13 +561,17 @@ fn unread(code: u8, at: usize) -> Error {
         code::SOI => damaged("it has a second start-of-image marker", at),
         code::EOI => damaged("it ends before any scan", at),
         code::RST0..=code::RST7 => damaged("it has a restart marker outside a scan", at),
+        code::TEM => damaged(
+            "it has a TEM marker, which only arithmetic coding may use",
+            at,
+        ),
         code::SOF3 => not_read("it is a lossless JPEG", at),
         0xC5..=0xC7 | 0xCD..=code::SOF15 | code::DHP | code::EXP => {
             not_read("it is a hierarchical JPEG", at)
         }
         0xC9..=0xCB | code::DAC => not_read("it uses arithmetic coding", at),
         code::DNL => not_read(
-            "it has a DNL segment, which gives the height after the first scan",
+            "its height comes after the first scan, in a DNL segment",
             at,
         ),
         code::JPG | 0xF0..=0xFD => not_read(
@@ -571,8 +587,9 @@ fn unread(code: u8, at: usize) -> Error {
 
 impl Header {
     /// The most bytes decoding this picture holds at once, beside the file itself: its pixels, three bytes each;
-    /// for a progressive file, every coefficient, two bytes each; and the rows of samples held while a row of
-    /// blocks is turned to pixels, which decoding is held to when it is built.
+    /// every coefficient, two bytes each, for a progressive file and for a sequential one whose first scan leaves
+    /// channels to later scans, since neither can be turned to pixels until its last scan is read; and the rows
+    /// of samples held while a row of blocks is turned to pixels, which decoding is held to when it is built.
     pub(crate) fn memory(&self) -> u64 {
         let frame = &self.frame;
         let most = |factor: fn(&Component) -> u8| {
@@ -595,7 +612,7 @@ impl Header {
             ),
         };
         let pixels = 3 * u64::from(frame.width) * u64::from(frame.height);
-        let coefficients: u64 = match frame.progressive {
+        let coefficients: u64 = match frame.progressive || self.split {
             true => frame
                 .components
                 .iter()
@@ -606,7 +623,11 @@ impl Header {
         let rows: u64 = frame
             .components
             .iter()
-            .map(|c| (8 * u64::from(c.v) + 2) * 8 * blocks(c).0)
+            .map(|c| match frame.components.as_slice() {
+                // a single channel's rows of blocks are one block tall, whatever its factors
+                [_] => 10 * 8 * blocks(c).0,
+                _ => (8 * u64::from(c.v) + 2) * 8 * blocks(c).0,
+            })
             .sum();
         pixels + coefficients + rows
     }
@@ -634,7 +655,7 @@ pub(crate) struct Scan {
 
 /// The scan a start-of-scan segment describes, checked against the frame and the tables in force: its channels
 /// are the frame's, in order; several channels together hold at most ten blocks a unit; the coefficients it
-/// codes suit the kind of file; and each Huffman table it will use is defined.
+/// codes suit the kind of file; and each quantisation and Huffman table it will use is defined.
 pub(crate) fn scan(
     segment_body: &[u8],
     at: usize,
@@ -720,6 +741,13 @@ pub(crate) fn scan(
     let needs_dc = first == 0 && high == 0;
     let needs_ac = last > 0;
     for component in &components {
+        let quant = frame.components[component.index].quant;
+        if tables.quant[quant].is_none() {
+            return Err(damaged(
+                format!("a scan's channel uses quantisation table {quant}, which isn't defined"),
+                at,
+            ));
+        }
         if needs_dc && tables.dc[component.dc].is_none() {
             return Err(damaged(
                 format!(
@@ -987,7 +1015,7 @@ mod tests {
             ),
             (
                 code::DNL,
-                "it has a DNL segment, which gives the height after the first scan, which is not read (byte 2)",
+                "its height comes after the first scan, in a DNL segment, which is not read (byte 2)",
             ),
             (
                 0xF7,
@@ -1066,6 +1094,7 @@ mod tests {
         let too_large = Err(Error::TooLarge {
             width: 20_000,
             height: 10,
+            at: 2,
         });
         assert_eq!(
             header(
@@ -1098,10 +1127,11 @@ mod tests {
         assert_eq!(
             Error::TooLarge {
                 width: 20_000,
-                height: 10
+                height: 10,
+                at: 2
             }
             .to_string(),
-            "it is 20000 × 10, over the limits it was opened with"
+            "it is 20000 × 10, over the limits it was opened with (byte 2)"
         );
     }
 
@@ -1361,7 +1391,26 @@ mod tests {
             dht(0x11, counts),
         ]
         .concat();
-        Tables::default().with_huffman(&both, 0).unwrap()
+        // and 8-bit quantisation tables 0 and 1
+        let quant = [vec![0], vec![1; 64], vec![1], vec![1; 64]].concat();
+        Tables::default()
+            .with_huffman(&both, 0)
+            .unwrap()
+            .with_quant(&quant, 0)
+            .unwrap()
+    }
+
+    #[test]
+    fn a_scan_needs_its_channels_quantisation_tables() {
+        // the frame's chroma names table 1, and only table 0 is defined
+        let mut tables = some_tables();
+        tables.quant[1] = None;
+        let frame = a_frame(false, &YCC_420);
+        assert!(scan(&sos(&[(1, 0, 0)], 0, 63, 0, 0), 9, &frame, &tables).is_ok());
+        assert_eq!(
+            refusal(scan(&sos(&ALL, 0, 63, 0, 0), 9, &frame, &tables)),
+            "it is damaged: a scan's channel uses quantisation table 1, which isn't defined (byte 9)"
+        );
     }
 
     /// A scan header's body, for channels given as (id, DC table, AC table).
@@ -1601,7 +1650,7 @@ mod tests {
 
     #[test]
     fn scans_past_the_limit_are_too_much_work() {
-        // a file can't have this many scans that each pass the other checks, so the count is checked first
+        // the count is set by hand: a file with this many scans that each pass the other checks takes a long script
         let frame = a_frame(false, &[(1, 1, 1, 0)]);
         let one = scan(&sos(&Y, 0, 63, 0, 0), 9, &frame, &some_tables()).unwrap();
         let mut so_far = Progress::of(&frame).after(&one, 9).unwrap();
@@ -1614,27 +1663,45 @@ mod tests {
 
     #[test]
     fn the_memory_a_picture_needs_comes_from_its_frame() {
+        // a file whose first scan holds `first_scan` of its channels
+        let of =
+            |code: u8, width: u16, height: u16, channels: &[(u8, u8, u8, u8)], first_scan: u8| {
+                let bytes = [
+                    vec![0xFF, code::SOI],
+                    // four channels need an Adobe marker to say what they are
+                    match channels.len() {
+                        4 => part(code::APP14, b"Adobe\0\x64\0\0\0\0\x02"),
+                        _ => Vec::new(),
+                    },
+                    part(code, &sof(width, height, channels)),
+                    part(code::SOS, &[first_scan]),
+                    vec![0xFF, code::EOI],
+                ]
+                .concat();
+                header(&bytes, ANY).unwrap()
+            };
         let memory = |progressive: bool, width: u16, height: u16, channels: &[(u8, u8, u8, u8)]| {
             let code = if progressive { code::SOF2 } else { code::SOF0 };
-            let jfif = part(code::APP0, b"JFIF\0\x01\x01\0\0\x01\0\x01\0\0");
-            header(
-                &file(&[jfif, part(code, &sof(width, height, channels))]),
-                ANY,
-            )
-            .unwrap()
-            .memory()
+            of(code, width, height, channels, channels.len() as u8).memory()
         };
         let grey = [(1, 1, 1, 0)];
         let full = [(1, 1, 1, 0), (2, 1, 1, 1), (3, 1, 1, 1)];
         // 17 × 9 grey: 3 blocks by 2; 459 bytes of pixels, and 10 rows of 24 samples
         assert_eq!(memory(false, 17, 9, &grey), 459 + 240);
         assert_eq!(memory(true, 17, 9, &grey), 459 + 240 + 6 * 128);
+        // a single channel is stored a block at a time whatever its factors
+        assert_eq!(memory(false, 17, 9, &[(1, 2, 2, 0)]), 459 + 240);
         // 4:2:0 at 17 × 9: units of 16 × 16, so 2 by 1 of them; luma 4 blocks by 2, each chroma 2 by 1
         assert_eq!(memory(false, 17, 9, &YCC_420), 459 + 18 * 32 + 2 * 10 * 16);
         assert_eq!(
             memory(true, 17, 9, &YCC_420),
             459 + 18 * 32 + 2 * 10 * 16 + (8 + 2 + 2) * 128
         );
+        // a sequential file whose first scan leaves channels to later scans holds its coefficients too
+        let split = of(code::SOF0, 17, 9, &YCC_420, 1);
+        assert!(split.split);
+        assert_eq!(split.memory(), memory(true, 17, 9, &YCC_420));
+        assert!(!of(code::SOF0, 17, 9, &YCC_420, 3).split);
         // the most a progressive file may ask for at the size limits a caller might give: 150 megapixels
         let most = memory(true, 12_000, 12_500, &full);
         assert_eq!(
@@ -1644,15 +1711,60 @@ mod tests {
         assert_eq!(most, 1_350_648_000);
         // and the most any file may: 65,535 a side, four channels
         let four = [(1, 1, 1, 0), (2, 1, 1, 0), (3, 1, 1, 0), (4, 1, 1, 0)];
-        let adobe = part(code::APP14, b"Adobe\0\x64\0\0\0\0\x02");
-        let largest = header(
-            &file(&[adobe, part(code::SOF2, &sof(u16::MAX, u16::MAX, &four))]),
-            ANY,
-        )
-        .unwrap();
         assert_eq!(
-            largest.memory(),
+            memory(true, u16::MAX, u16::MAX, &four),
             3 * 65_535 * 65_535 + 4 * (8192 * 8192 * 128) + 4 * 10 * 65_536
         );
+        // the rows are the most with every channel's factors at 4: 34 rows of 65,536 samples each, under 9 MB
+        let tall = [(1, 4, 4, 0), (2, 4, 4, 0), (3, 4, 4, 0), (4, 4, 4, 0)];
+        assert_eq!(
+            memory(false, u16::MAX, u16::MAX, &tall),
+            3 * 65_535 * 65_535 + 4 * 34 * 65_536
+        );
+    }
+
+    #[test]
+    fn a_tem_marker_stands_alone_and_is_refused() {
+        // no length follows it: the refusal is of the marker, not of a segment the file ends inside
+        assert_eq!(
+            refusal(header(&[0xFF, code::SOI, 0xFF, code::TEM], ANY)),
+            "it is damaged: it has a TEM marker, which only arithmetic coding may use (byte 2)"
+        );
+    }
+
+    #[test]
+    fn the_corpus_files_have_the_layout_and_colour_their_names_give() {
+        let read = |name: &str| {
+            let path = format!("{}/tests/corpus/{name}.jpg", env!("CARGO_MANIFEST_DIR"));
+            let header = header(&std::fs::read(path).unwrap(), ANY).unwrap();
+            (header.layout, header.colour)
+        };
+        for (name, layout, colour) in [
+            ("444", Layout::Full, Colour::YCbCr),
+            ("422", Layout::HalfWidth, Colour::YCbCr),
+            ("440", Layout::HalfHeight, Colour::YCbCr),
+            ("420", Layout::HalfBoth, Colour::YCbCr),
+            ("444-doubled", Layout::Full, Colour::YCbCr),
+            ("422-doubled", Layout::HalfWidth, Colour::YCbCr),
+            ("440-doubled", Layout::HalfHeight, Colour::YCbCr),
+            ("422-doubled-progressive", Layout::HalfWidth, Colour::YCbCr),
+            ("grey", Layout::Full, Colour::Grey),
+            ("grey-doubled", Layout::Full, Colour::Grey),
+            ("rgb", Layout::Full, Colour::Rgb),
+            ("cmyk", Layout::Full, Colour::Cmyk),
+            ("ycck", Layout::Full, Colour::Ycck),
+            ("ycck-420", Layout::HalfBoth, Colour::Ycck),
+            ("great-wave", Layout::HalfBoth, Colour::YCbCr),
+        ] {
+            assert_eq!(read(name), (layout, colour), "{name}");
+        }
+        // and the scans that leave channels to later ones are seen from the first
+        let split = |name: &str| {
+            let path = format!("{}/tests/corpus/{name}.jpg", env!("CARGO_MANIFEST_DIR"));
+            header(&std::fs::read(path).unwrap(), ANY).unwrap().split
+        };
+        assert!(!split("420"));
+        assert!(split("420-separate"));
+        assert!(split("420-mixed"));
     }
 }

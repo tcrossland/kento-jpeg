@@ -108,6 +108,8 @@ Sonnet 5.5 if the refusal files are written first and each check has a test.
       and value.
 - [ ] `scan`, sequential: DC prediction, AC run-lengths, a coefficient index past 63 refused, restart intervals
       with the marker's number checked.
+- [ ] The fuzz target reaches `header::scan`, `header::Progress` and `Header::memory` through `decode`: until
+      then only unit tests reach them (owed from Stage 1's review).
 - [ ] `idct`: libjpeg-turbo's accurate integer IDCT step for step, dequantising as it goes, with its exact
       shortcut for a column of zero AC coefficients. Unit tests on single-block files against `djpeg`.
 - [ ] `colour`: grey to RGB, YCbCr to RGB in libjpeg-turbo's fixed point, RGB copied.
@@ -298,6 +300,13 @@ refusal files, with no panic.
   fourth, scans out of order) are built from bytes in `src/header.rs`'s unit tests.
 - **Stage 1, Huffman tables.** A table that uses the code of all ones is refused, as libjpeg-turbo refuses it
   (from its source as remembered, not checked against `djpeg`; Stage 2 checks it when tables are built).
+- **Stage 1, a sequential file in several scans holds its coefficients.** Its first scan can't be turned to
+  pixels until the others are read, so `Header::memory` charges it as a progressive file, from the channel count
+  in the first scan's header. This is no more than a progressive file takes, so decision 6 stands. Stage 2 may
+  hold less (a byte a sample) and must not hold more.
+- **Stage 1, stricter than `djpeg` in three places the brief now names.** A TEM marker, a marker the format
+  keeps unused, and a sequential scan whose header gives other spectral fields than 0 to 63 whole are refused;
+  `djpeg` warns and decodes the last, and skips a TEM marker.
 - **Stage 1, the memory figure is not public.** `Header::memory` is internal until kento's integration says
   whether a caller needs it.
 - **Stage 1, checks run.** On the tree of the commit that adds `open`, macOS aarch64: `cargo build --release`,
