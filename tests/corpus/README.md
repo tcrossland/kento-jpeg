@@ -28,8 +28,8 @@ files, and `tests/corpus.rs` holds it to them.
 
 Copied unchanged from [kento](https://github.com/tcrossland/kento)'s `tests/fixtures/great-wave.jpg`, whose README
 gives how it was made from the Met's file: 1200 × 806, baseline, 4:2:0, a restart marker every 75 blocks,
-244,997 bytes, SHA-256 `9789947aaeda8220f8d9f3242fac45e313a96dfddea18a602bb9044fda4ce4a5`. It is the one file
-here from an encoder other than `cjpeg`, and the one of a size a picture has.
+244,997 bytes, SHA-256 `9789947aaeda8220f8d9f3242fac45e313a96dfddea18a602bb9044fda4ce4a5`. Its
+encoder is Apple's ImageIO, by way of `sips`. It is the one file here of a size a picture has.
 
 ## source/
 
@@ -104,6 +104,34 @@ its ten variants with other tables, restarts and scans, and the two with no JFIF
 - **`blocks`:** 256 grey blocks of 1 to 64 random coefficients, all in range.
 - **`444-dqt-between`:** 20 × 12, a scan a channel in the order 3, 1, 2, each channel dequantised by table 0, and a
   new table 0 after each scan. Each channel keeps the table that was in force at its scan.
+
+## The files from other encoders
+
+Made once from `source/wave.ppm` on 2026-12-22 and kept, since another version of either encoder may write other
+bytes. Each chooses its own tables, sampling factors and segments.
+
+**Apple's ImageIO**, by `sips` on macOS 27.2.1. Each has Exif and Photoshop segments, its Huffman tables before its
+quantisation tables, and a restart marker every row of units. `great-wave.jpg` is its 4:2:0.
+
+- **`apple-444`:** `magick source/wave.ppm wave.png`, then `sips -s format jpeg -s formatOptions best wave.png`.
+- **`apple-grey`:** `magick source/wave.ppm -colorspace Gray wave-grey.png`, then `sips -s format jpeg -s
+  formatOptions normal -d profile wave-grey.png`, which leaves out Apple's colour profile.
+
+**FFmpeg 9.1's `mjpeg` encoder**, by `ffmpeg -i source/wave.ppm -frames:v 1 -update 1 -pix_fmt <format> -q:v 3`. Each
+has a comment and no JFIF or Adobe segment, and all its Huffman tables in one segment.
+
+- **`ffmpeg-420`:** `yuvj420p`, with Huffman tables made for the file. **`ffmpeg-420-default`** adds `-huffman default`,
+  the standard's tables.
+- **`ffmpeg-422`, `ffmpeg-444`:** `yuvj422p` and `yuvj444p`, which FFmpeg writes as `2x2,1x2,1x2` and `1x2,1x2,1x2`.
+
+| File | Bytes | SHA-256 |
+| --- | --- | --- |
+| `apple-444.jpg` | 55,991 | `8dff278c72761acb0ba512556c211ac39cf79f8ef9a64b11f78ae1e761d31a45` |
+| `apple-grey.jpg` | 7,885 | `6f05f5574313ab10c49cf1c2b16d62eae0a3cebd2e1caf38b154eb690b8d498a` |
+| `ffmpeg-420.jpg` | 11,049 | `b9bc0f9a48c2af0668b4e63307ab38ec0218b839929fb068793fb161f397d6a0` |
+| `ffmpeg-420-default.jpg` | 11,502 | `11136576af70a6842a6494d8a2db6f74134d3606344c2396f4ca304851dda827` |
+| `ffmpeg-422.jpg` | 12,538 | `79452b522cd678bb03d20c28d5dd2393c7d03a0e95263972dd79f91d967b6ce9` |
+| `ffmpeg-444.jpg` | 15,454 | `a6bfa1b68bb92045c6385461750e57dc18c6a7382ad4bf38b6b62388c84a2541` |
 
 ## The four-channel files
 
