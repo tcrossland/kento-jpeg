@@ -47,3 +47,13 @@ Stage 2 review (range 409e280..2f53c16, 2026-12-21; re-check against current cod
   at fault" each hold only for some faults. Check both when a `Fault` is added.
 - **Plan lags the last commit.** The "checks run" record named the commit before the final perf commit; the
   author supplied the later record in the review prompt only. Run the commands natively and cite the prompt.
+
+Stage 3 review (range 3e8f76f..4030dda, 2026-12-21; re-check against current code):
+
+- **Clean.** 832 cjpeg files (13 sizes 1-40, 11 sampling strings incl. 1x4 and 4x4 luma, rgb, restarts, optimised)
+  equalled `djpeg`; 3,877 byte-mutated sequential corpus files gave no panic or overflow (overflow-checks release
+  build) and every decoded one equalled `djpeg` (four-channel excluded: no reference). Harness: scratch crate
+  printing a PPM, plus a python `-I` mutation loop; about a minute.
+- **Small leftovers seen:** `pixels` in `decode.rs` allocates its two width+1 rows with `vec!` on every call
+  (infallible, per row of units); `docs/plans/README.md` is still the template (its "Stage 3 [not started]" is not
+  stale content).
