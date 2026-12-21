@@ -178,7 +178,7 @@ the standard most often got wrong, and the errors are small and far from their c
 
 - [ ] A bench (`benches/` or an example) over kento's originals, a progressive set and a 100-megapixel file,
       against zune-jpeg 0.5.17 with vector code off, on aarch64 and x86_64. `examples/time.rs` is it, and aarch64
-      and Wasm are measured; x86_64 is not.
+      and Wasm are measured. x86_64 is not: `.github/workflows/time.yml`, started by hand, measures it.
 - [x] Profile, then tune what the profile names. Candidates: the Huffman tables' widths, the IDCT's sparse
       shortcuts, colour conversion by table or by multiply, bounds checks the compiler can't remove from the
       inner loops (fixed-size arrays and chunked iteration, never `unsafe`).
@@ -500,10 +500,23 @@ lets the compiler use vector registers for the same loops:
 **Fuzzing.** On `ee885c3` but for comments, two workers for three minutes each: `open_decode` 1,732,828 inputs,
 `agree` 948,830 and `agree_made` 295,086. No panic and no disagreement.
 
-**Owed.** x86_64, natively. Until then the target is met on aarch64 and in Wasm only.
+**Owed.** x86_64, natively. Until then the target is met on aarch64 and in Wasm only. The Time workflow
+(`.github/workflows/time.yml`), started by hand, runs `examples/time.rs` over the same 20 files on a GitHub x86_64
+runner, twice, so its ratios show how far a shared runner moves them.
 
 ## Deviations
 
+- **The Time workflow.** For Stage 6's owed x86_64 figure. `examples/time_files.py` takes the originals through
+  kento's `bench/originals.py` at a pinned commit, which checks each file's SHA-256. Where a museum serves another file
+  of the same picture, it rebuilds the recorded one with `jpegtran` if it can, and marks the row if not: the Met's
+  great-wave is now progressive with metadata, and `jpegtran -copy none -optimize`, less the JFIF segment it adds,
+  gives back the recorded `cbb9988f…` exactly. The three progressive files are the runner's `jpegtran -progressive`,
+  whose bytes may differ from those timed on the M2 but whose coefficients don't. The run's summary holds the
+  runner's image, `lscpu` and `free`, each file's SHA-256 and source, and the two passes. The fetch step and the
+  timing example were run on the M2 against kento's cached originals, and the rebuild against the Met's current file;
+  the museums have not been fetched from a runner yet. Checks on the commit that adds it, macOS aarch64: `cargo build
+  --release`, `cargo test` (84 passed, and 1 doc-test), `cargo clippy --all-targets -- -D warnings` and `cargo fmt
+  --check`, all clean; no Rust changed.
 - **After 0.1.0, the corpus grew by two.** `420-no-jfif.jpg` and `420-progressive-no-jfif.jpg` are `420` and
   `420-progressive` less their JFIF segment. Until them, the corpus's one YCbCr file without that segment was
   `444-dqt-between.jpg`, which is made of chosen blocks, extended sequential and 4:4:4. `djpeg`, kento-jpeg and

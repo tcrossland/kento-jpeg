@@ -1,0 +1,76 @@
+name: Time
+
+# Started by hand: examples/time.rs on an x86_64 runner, over the originals of kento's bench and three of them made
+# progressive, as Stage 6 of docs/plans/decoder.md timed them on aarch64. A shared runner's times move from run to
+# run, but each file's two decoders are timed in turn in one process, so the ratio the speed target is about holds
+# better than either time. The whole set is timed twice, so the run shows how far its own ratios move.
+
+on:
+  workflow_dispatch:
+    inputs:
+      kento:
+        description: The commit of tcrossland/kento whose bench/artworks.json names the originals
+        default: 23507ec94af2c69c5c168d8ce5597f0384ce4454
+      best:
+        description: Decodes of each file by each decoder, of which the shortest counts
+        default: "9"
+
+permissions:
+  contents: read
+
+jobs:
+  time:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: 0
+      BEST: ${{ inputs.best }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch kento's bench, which fetches the originals and checks their SHA-256
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: tcrossland/kento
+          ref: ${{ inputs.kento }}
+          path: kento
+          sparse-checkout: bench
+          persist-credentials: false
+      - name: Check the runner is x86_64, and say what it is, in the run's summary
+        run: |
+          test "$(uname -m)" = x86_64
+          {
+            echo "## The runner"
+            echo
+            echo "Image $ImageOS $ImageVersion, kernel $(uname -r)."
+            echo
+            echo '```'
+            lscpu
+            echo
+            free -h
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Install the toolchain rust-toolchain.toml names, and jpegtran
+        run: |
+          rustup toolchain install --no-self-update
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libjpeg-turbo-progs
+      - name: Cache the originals, which come from the museums
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: kento/target/bench/originals/
+          key: originals-${{ hashFiles('kento/bench/artworks.json', 'kento/bench/originals.py') }}
+      - name: Fetch the originals, and make three progressive
+        run: |
+          { echo "## The files"; echo; python3 -I -B examples/time_files.py kento files; echo; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Build the timing example
+        run: cargo build --locked --release --example time
+      - name: Time, twice
+        run: |
+          for pass in 1 2; do
+            echo "## Pass $pass"
+            echo '```'
+            target/release/examples/time --best "$BEST" files/*.jpg
+            echo '```'
+          done | tee -a "$GITHUB_STEP_SUMMARY"
