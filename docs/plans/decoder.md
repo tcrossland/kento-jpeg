@@ -551,6 +551,8 @@ sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06
 
 ## Deviations
 
+- **Files from other encoders in the corpus, review.** Light, on `b456092..e7e5bca`, with no `/code-review` before it.
+  The reviewer (Sonnet, at low effort) found nothing.
 - **Files from other encoders in the corpus.** Six more, two from Apple's ImageIO and four from FFmpeg's `mjpeg`, since
   nearly every file was from `cjpeg`. No decoder change was needed, no earlier hash moved, and zune-jpeg gives the
   same pixels for each. Checked on `b456092` plus the change: `cargo test`, and `cargo test --target wasm32-wasip2
