@@ -288,6 +288,16 @@ mod tests {
     }
 
     #[test]
+    fn a_first_pass_is_refused_past_its_bound_in_its_last_row_alone() {
+        // a DC above 0 and a coefficient below it in the next row: the last row is the largest, 16,328 and then
+        // 16,439, and every other row is inside the bound
+        let inside = block(&[(0, 0, 3000), (1, 0, -780)]);
+        assert!(samples(&inside, &ONES).is_ok());
+        let past = block(&[(0, 0, 3000), (1, 0, -800)]);
+        assert_eq!(samples(&past, &ONES), Err(Fault::FirstPass));
+    }
+
+    #[test]
     fn a_block_of_dc_alone_is_flat() {
         let flat = |dc: i16| samples(&block(&[(0, 0, dc)]), &ONES);
         // an eighth of the coefficient, halves up, about 128
