@@ -498,6 +498,11 @@ lets the compiler use vector registers for the same loops:
 
 ## Deviations
 
+- **Documentation outside the stages, checks and review.** On `0f13e69`, macOS aarch64: `cargo build --release`,
+  `cargo test` (84 passed, and 1 doc-test), `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and
+  `cargo doc --no-deps` with warnings denied, all clean. Review: light, on `2341f9f..0f13e69`, with no
+  `/code-review` before it. The reviewer (Sonnet, 13 s, 26,000 tokens) found no Critical finding and no Warning,
+  and made three Suggestions, none taken yet.
 - **Stage 6, checks run.** On `ee885c3`, macOS aarch64: `cargo build --release`, `cargo test` (83 passed),
   `cargo test --profile checked` (83 passed), `cargo test --target wasm32-wasip2 --profile checked` under Wasmtime
   51.0.2 (83 passed), `cargo clippy --all-targets -- -D warnings` natively and for `wasm32-wasip2`, the same for

@@ -1,9 +1,27 @@
 //! kento-jpeg decodes a JPEG file to 8-bit RGB, and gives the same bytes for the same file on every platform.
 //!
 //! It is scalar, in integers, with no dependencies and no `unsafe`. A file decodes to exactly the reference
-//! pixels, libjpeg-turbo's, or is refused with a reason.
+//! pixels, those libjpeg-turbo 3.2.2's `djpeg` writes with no options, or is refused with a reason. CMYK and YCCK
+//! files, which libjpeg-turbo doesn't convert to RGB, follow zune-jpeg 0.5.17's arithmetic.
 //!
 //! [`open`] checks a file's headers and gives the picture's size, and [`Jpeg::decode`] gives its pixels.
+//!
+//! ```
+//! use kento_jpeg::{Error, Limits, open};
+//!
+//! /// A file's width, height and pixels: width × height × 3 bytes of RGB, rows from the top.
+//! fn pixels(file: &[u8]) -> Result<(u32, u32, Vec<u8>), Error> {
+//!     let limits = Limits { most_side: 20_000, most_pixels: 150_000_000 };
+//!     let jpeg = open(file, limits)?;
+//!     let (width, height) = (jpeg.width(), jpeg.height());
+//!     Ok((width, height, jpeg.decode()?))
+//! }
+//!
+//! // A refusal says why.
+//! let refused = pixels(b"not a JPEG").unwrap_err();
+//! assert_eq!(refused, Error::NotJpeg);
+//! assert_eq!(refused.to_string(), "it is not a JPEG: it doesn't start with a start-of-image marker");
+//! ```
 
 #![forbid(unsafe_code)]
 #![deny(clippy::float_arithmetic)]
