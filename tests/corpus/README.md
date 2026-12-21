@@ -135,10 +135,16 @@ has a comment and no JFIF or Adobe segment, and all its Huffman tables in one se
 
 ## The files from Wikimedia Commons
 
-Photographs saved by a phone and by Adobe's programs, downloaded on 2026-12-22. Each file's own page there puts it in
-the public domain under CC0 1.0. Another program can keep the tags that name a camera, so each was checked for the
-layout its encoder writes, and those with libjpeg's were left out.
+Photographs saved by a camera, a phone and Adobe's programs, downloaded on 2026-12-22. Each file's own page there puts
+it in the public domain under CC0 1.0. Another program can keep the tags that name a camera, so each was checked for
+the layout its encoder writes, and those with libjpeg's were left out.
 
+- **`panasonic-fx66`:** [Calvörde-Zobbenitz,
+  Schulhaus](https://commons.wikimedia.org/wiki/File:Calv%C3%B6rde-Zobbenitz,_Schulhaus.JPG) by Nuxvonhier, as a
+  Panasonic DMC-FX66 wrote it. 1280 × 960, 4:2:2, no JFIF segment, a thumbnail JPEG inside its Exif, and a restart
+  interval given as 0, the one such file. The 13 bytes at offset 10,156, which look like the camera's serial number,
+  are set to 0; the file as downloaded has SHA-256
+  `4243f7e25915aec8c65d207d30b7befff77838c3a6b5a940c201c96d8df1fae9`, and decodes to the same pixels.
 - **`nokia-6131`:** [Escuela Secundaria Técnica Nº1 de Lomas otra
   vista](https://commons.wikimedia.org/wiki/File:Escuela_Secundaria_T%C3%A9cnica_N%C2%BA1_de_Lomas_otra_vista.jpg) by
   Valedesma, unchanged. 1024 × 1280, 4:4:0, a restart marker every 50 units, no JFIF segment.
@@ -153,6 +159,7 @@ layout its encoder writes, and those with libjpeg's were left out.
 
 | File | Bytes | SHA-256 |
 | --- | --- | --- |
+| `panasonic-fx66.jpg` | 352,220 | `58eead32c6d92d3c51b7e76f99a8af1c4bf5983b6decd9e9be001769f82b58d1` |
 | `nokia-6131.jpg` | 361,831 | `3fde795396e92db8c7af9e951a5b1b43e3fc0aedf7e67cc3ad8f4a64a3f6aa47` |
 | `photoshop-cs5.jpg` | 92,824 | `5485e688228b6b885555ecb5bb4d47942ad7d3350e41f6dbdf74b4977a4a1eff` |
 | `lightroom-13.jpg` | 253,353 | `a90d1369c527ae046810ddd4d6ecec250be3bf5fcdbae22dd169a1b76f4996b6` |
