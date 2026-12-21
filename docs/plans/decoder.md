@@ -429,7 +429,8 @@ proposed.
   Suggestions on comments and counts were taken. One was left: the fuzz job's saved inputs grow, as nothing thins them
   out. Six faults put into a copy, one at a time, in the places it named, each fail a test. With the fixes in, the
   build, the three test runs (81 passed each), `fuzz/`'s three tests, clippy natively, for `wasm32-wasip2` and for
-  `fuzz/`, and both `cargo fmt --check` are clean.
+  `fuzz/`, and both `cargo fmt --check` are clean. A second run on the fixes, `a972255..90846f0`, standard,
+  with `/code-review medium` before it, found nothing.
 - **Stage 5, checks run.** On `0bbc2a9`, macOS aarch64: `cargo build --release`, `cargo test`, `cargo test --profile
   checked` and `cargo test --target wasm32-wasip2 --profile checked` under Wasmtime (80 passed each), `cargo clippy
   --all-targets -- -D warnings` natively and for `wasm32-wasip2`, the same for `fuzz/`, `fuzz/`'s three tests, and
