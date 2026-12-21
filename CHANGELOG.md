@@ -13,6 +13,8 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 - The README's "On x86_64": build for `x86-64-v2` (SSE4.2 and POPCNT, Nehalem and Bulldozer on), which keeps decoding
   within 1.2× of zune-jpeg's time.
+- The README's "In Wasm": build with `simd128` where the engine supports it, which took 14–33% off the time of the four
+  files measured.
 
 ## [0.1.0] - 2026-12-21
 

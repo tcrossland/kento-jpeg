@@ -551,6 +551,10 @@ sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06
 
 ## Deviations
 
+- **`simd128` advised for Wasm callers.** The README's "In Wasm" gives the flag, with the saving from the table below
+  (14–33% over its four files, the after columns). Checked on `3301b0e` with the flag set as the README sets it:
+  `cargo test --target wasm32-wasip2 --profile checked` under Wasmtime 51.0.2 (86 passed, the corpus hashes among
+  them), and `examples/time.rs` built so is refused by Wasmtime with SIMD turned off. CI tests Wasm without the flag.
 - **Progressive blocks dequantised in the transform, review.** Thorough, on `a1f520a..c3cd2f7`. `/code-review` (high)
   found no important issue. The reviewer (Sonnet, at high effort, 6 min, 62,000 tokens) found no Critical finding or
   Warning. It re-ran the native build, tests, clippy and fmt; decoded 150,000 mutated progressive corpus files with

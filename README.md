@@ -64,6 +64,21 @@ rustflags = ["-C", "target-cpu=x86-64-v2"]
 A program built so stops with an illegal-instruction error on a CPU below `x86-64-v2`: Intel's before Nehalem
 (2008) and AMD's before Bulldozer (2011).
 
+### In Wasm
+
+Build with `simd128` where the engine supports it. Rust's Wasm targets leave it off, and with it on the compiler turns
+the decoder's loops into vector code. Under Wasmtime 51.0.2 on an Apple M2 that took 14 to 33% off the time of four
+files, three progressive and one sequential. The pixels are the same either way. In the program that depends on
+kento-jpeg:
+
+```toml
+# .cargo/config.toml: every Wasm target, and nothing else
+[target.'cfg(target_family = "wasm")']
+rustflags = ["-C", "target-feature=+simd128"]
+```
+
+An engine without SIMD refuses to compile a module built so, even if it never decodes a JPEG.
+
 ## More
 
 - [`docs/brief.md`](docs/brief.md): what it reads, what it refuses and why it exists.
