@@ -5,9 +5,8 @@ page describes how the code is laid out and how each step keeps its output the s
 refuses, and why it exists, is in the [brief](brief.md). The rules every change must keep are under Invariants in
 [`CLAUDE.md`](../CLAUDE.md). The reasons behind the larger choices are in the [design decisions](design/README.md).
 
-Last updated 2026-12-21, with every kind of file the brief reads decoded. This page gives
-the design the [plan](plans/decoder.md) works to, and each section says which stage fills it in. A section marked
-*to come* has nothing to describe until then.
+Last updated 2026-12-21. The order it was built in, with the measurements behind its choices, is in the
+[plan](plans/decoder.md).
 
 ## From file to pixels
 
@@ -52,18 +51,18 @@ rest. A caller that wants to refuse a size in its own words reads `width` and `h
 
 ## Modules
 
-| Module | What it does | Stage |
-| --- | --- | --- |
-| `lib.rs` | `Limits`, `open` and `Jpeg` | 1 |
-| `decode.rs` | The scans and the segments between them, in order, to pixels | 2 |
-| `error.rs` | `Error` and its messages | 1 |
-| `header.rs` | Markers and segments to a checked description of the picture: frame, tables, colour, each scan's header, and how far the scans have taken each coefficient | 1 |
-| `bits.rs` | The entropy-coded bytes as bits | 2 |
-| `huffman.rs` | Tables built from a DHT segment, and symbols decoded through them | 2 |
-| `scan.rs` | A scan's coefficients into blocks, sequential (Stage 2) and progressive (Stage 4); a sequential block is dequantised as it is read, and the corner it fills noted | 2, 4 |
-| `idct.rs` | A block of dequantised coefficients to 64 samples, written into the plane a row at a time | 2 |
-| `colour.rs` | Planes to RGB | 2, 3 |
-| `upsample.rs` | Chroma rows to full size | 3 |
+| Module | What it does |
+| --- | --- |
+| `lib.rs` | `Limits`, `open` and `Jpeg` |
+| `decode.rs` | The scans and the segments between them, in order, to pixels |
+| `error.rs` | `Error` and its messages |
+| `header.rs` | Markers and segments to a checked description of the picture: frame, tables, colour, each scan's header, and how far the scans have taken each coefficient |
+| `bits.rs` | The entropy-coded bytes as bits |
+| `huffman.rs` | Tables built from a DHT segment, and symbols decoded through them |
+| `scan.rs` | A scan's coefficients into blocks, sequential and progressive; a sequential block is dequantised as it is read, and the corner it fills noted |
+| `idct.rs` | A block of dequantised coefficients to 64 samples, written into the plane a row at a time |
+| `colour.rs` | Planes to RGB |
+| `upsample.rs` | Chroma rows to full size |
 
 Each module's function is pure: it takes its inputs and returns its result or an `Error`, and holds no state
 between calls, but for three things passed along and changed. `Bits`, the place in a scan's data, lives in the loops
@@ -242,25 +241,23 @@ coefficients is the same idea, a column at a time.
 
 ## Tests and CI
 
-*Filled in as each stage adds its tests.*
-
 - **The corpus** (`tests/corpus/`): a file for each thing read, with the hash of `djpeg` 3.2.2's output for each
   in `expected.sha256`. Every file of a kind decoded so far must decode to its hash. `expect.sh` hashes each file
-  with `djpeg`'s vector code and without it, and fails if they differ. (Stages 0 and 2)
+  with `djpeg`'s vector code and without it, and fails if they differ.
 - **Chosen blocks:** `tests/support/writer.rs` writes a file from its coefficients. `examples/make_blocks.rs`
   makes with it the corpus's and the refusals' files at each bound of the IDCT, and `tests/decode.rs` files that
-  break one rule each. (Stage 2)
+  break one rule each.
 - **The refusals** (`tests/refused/`): a file for each thing refused and each limit, with the message it must
-  give. (Stage 1 on)
+  give.
 - **The second oracle:** zune-jpeg 0.5.17 with its vector code off, a dev-dependency, must decode every corpus
   file to the same pixels. It doesn't where luma is four blocks tall in a unit, so `ORACLE_DIFFERS` in
-  `tests/corpus.rs` lists the two files that are. (Stages 0 and 3)
-- **Fuzzing** (`fuzz/`): `open_decode`, any bytes decoded or refused with no panic (Stages 1 and 2); `agree`, any
+  `tests/corpus.rs` lists the two files that are.
+- **Fuzzing** (`fuzz/`): `open_decode`, any bytes decoded or refused with no panic; `agree`, any
   bytes that kento-jpeg decodes, zune-jpeg in its strict mode accepts and decodes alike; and `agree_made`, the bytes
   made into a valid file by `fuzz/src/made.rs`, which must decode, as zune-jpeg decodes it and as the same
   coefficients stored in the plainest way do. A block refused as out of range is no disagreement. Two kinds of file are
   left out, since zune-jpeg 0.5.17 is wrong there and `djpeg` is not: luma four blocks tall in a unit, and a scan of
   several channels' later DC bits that names a DC table never defined, which such a scan doesn't use. `fuzz/`'s own test
-  runs 3,000 made files without a fuzzer. (Stages 1, 2 and 5)
+  runs 3,000 made files without a fuzzer.
 - **CI:** build, test, clippy and fmt on macOS aarch64, Linux aarch64, Linux x86_64 and `wasm32-wasip2` under
-  Wasmtime, with overflow checks on. A job runs each fuzz target for an hour twice a week. (Stages 0 and 5)
+  Wasmtime, with overflow checks on. A job runs each fuzz target for an hour twice a week.
