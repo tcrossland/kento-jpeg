@@ -1,0 +1,11 @@
+# A progressive file whose first DC scans hold a channel each, chroma first, and whose AC scans mix the channels.
+2: 0 0 0 1;
+0: 0 0 0 1;
+2: 1 63 0 2;
+1: 0 0 0 0;
+0: 1 63 0 1;
+2: 1 63 2 1;
+0: 1 63 1 0;
+0 2: 0 0 1 0;
+1: 1 63 0 0;
+2: 1 63 1 0;

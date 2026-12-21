@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use kento_jpeg::{Error, Limits, open};
+use kento_jpeg::{Limits, open};
 use sha2::{Digest, Sha256};
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::bytestream::ZCursor;
@@ -67,20 +67,12 @@ fn oracle(name: &str) -> Option<String> {
     Some(ppm_hash(width, height, &rgb))
 }
 
-/// Whether a file is of a kind that isn't decoded yet, by its name: progressive.
-fn not_yet(name: &str) -> bool {
-    ["progressive", "bands", "spectral"]
-        .iter()
-        .any(|kind| name.contains(kind))
-}
-
 #[test]
 fn every_file_decodes_to_its_hash() {
     let any = Limits {
         most_side: u32::MAX,
         most_pixels: u64::MAX,
     };
-    let mut decoded = 0;
     for (name, expected) in hashes("expected.sha256")
         .into_iter()
         .chain(hashes("expected-four.sha256"))
@@ -88,17 +80,9 @@ fn every_file_decodes_to_its_hash() {
         let file = fs::read(Path::new(CORPUS).join(&name)).unwrap();
         let jpeg = open(&file, any).unwrap_or_else(|e| panic!("{name}: {e}"));
         let (width, height) = (jpeg.width() as usize, jpeg.height() as usize);
-        match jpeg.decode() {
-            Ok(rgb) => {
-                assert!(!not_yet(&name), "{name} decodes now: take it off not_yet");
-                assert_eq!(ppm_hash(width, height, &rgb), expected, "{name}");
-                decoded += 1;
-            }
-            Err(Error::NotRead { .. }) if not_yet(&name) => {}
-            Err(refusal) => panic!("{name}: {refusal}"),
-        }
+        let rgb = jpeg.decode().unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(ppm_hash(width, height, &rgb), expected, "{name}");
     }
-    assert_eq!(decoded, 82);
 }
 
 #[test]

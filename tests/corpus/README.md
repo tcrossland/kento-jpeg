@@ -74,6 +74,8 @@ It gives the same bytes each run. Each line of the script is a file and the swit
 - **`-separate`, `-mixed`:** sequential files with a scan a component, or luma alone and the chroma interleaved.
 - **`-bands`, `-spectral`:** progressive files with narrow coefficient bands and three passes of successive
   approximation (14 scans), or with spectral selection alone (5 scans).
+- **`-dc-separate`:** 4:2:0 progressive, its first DC scans a channel each, so the first scan leaves channels out,
+  and its AC scans taking the channels in mixed order.
 - **`-doubled`:** the same layout written with other sampling factors: 4:2:2 as `2x2,1x2,1x2`, 4:4:0 as
   `2x2,2x1,2x1`, 4:4:4 as `2x1,2x1,2x1`, and grey as `2x2`. Each decodes to the pixels of the file without the
   suffix.
@@ -87,7 +89,7 @@ It gives the same bytes each run. Each line of the script is a file and the swit
   its chroma is smoothed at any width: `djpeg -nosmooth` gives other pixels for both files.
 
 Files that differ only in how the same coefficients are coded decode to the same pixels and share a hash: `420`
-and its nine variants with other tables, restarts and scans do.
+and its ten variants with other tables, restarts and scans do.
 
 ## The files make_blocks.rs makes
 

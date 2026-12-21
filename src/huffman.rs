@@ -89,8 +89,9 @@ pub(crate) enum Ac {
     Value { zeros: usize, value: i16 },
     /// Sixteen zeros.
     Zeros,
-    /// The rest of the block is zeros.
-    End,
+    /// The rest of the block is zeros. The number, 0 to 14, is 0 in a sequential file. In a progressive one it says
+    /// how many bits follow, which give how many blocks after this one end here too.
+    End(u32),
 }
 
 impl AcTable {
@@ -108,7 +109,7 @@ impl AcTable {
         Self { table, whole }
     }
 
-    /// What the next code of a sequential scan stands for, with its value read. The buffer must have been filled.
+    /// What the next code stands for, with its value read. The buffer must have been filled.
     #[inline]
     pub(crate) fn next(&self, bits: &mut Bits<'_>) -> Result<Ac, Fault> {
         let entry = self.whole[bits.peek(SHORT) as usize];
@@ -121,9 +122,8 @@ impl AcTable {
         }
         let symbol = self.table.symbol(bits)?;
         match (symbol >> 4, symbol & 15) {
-            (0, 0) => Ok(Ac::End),
             (15, 0) => Ok(Ac::Zeros),
-            (_, 0) => Err(Fault::NoMeaning),
+            (run, 0) => Ok(Ac::End(run.into())),
             (zeros, size) => Ok(Ac::Value {
                 zeros: usize::from(zeros),
                 value: bits.value(u32::from(size))?,
@@ -208,7 +208,7 @@ mod tests {
 
     #[test]
     fn an_ac_code_gives_its_run_and_value_by_either_lookup() {
-        // seven codes of three bits: values of 1, 6 and 7 bits, a run of 16, the end, one of no meaning, and one of 15
+        // seven codes of three bits: values of 1, 6 and 7 bits, a run of 16, the end, the end of 4 or more, and one of 15
         let mut counts = [0; 16];
         counts[2] = 7;
         let table = AcTable::of(&Huffman {
@@ -222,7 +222,7 @@ mod tests {
             let ac = table.next(&mut bits)?;
             // and nothing past the value is taken
             assert!(bits.skip(24 - 3 - size).is_ok() && bits.skip(1).is_err());
-            Ok(ac)
+            Ok::<_, Fault>(ac)
         };
         let value = |zeros, value| Ok(Ac::Value { zeros, value });
         assert_eq!(read(0, 1, 0), value(0, -1));
@@ -232,8 +232,8 @@ mod tests {
         assert_eq!(read(2, 7, 0), value(2, -127));
         assert_eq!(read(2, 7, 127), value(2, 127));
         assert_eq!(read(3, 0, 0), Ok(Ac::Zeros));
-        assert_eq!(read(4, 0, 0), Ok(Ac::End));
-        assert_eq!(read(5, 0, 0), Err(Fault::NoMeaning));
+        assert_eq!(read(4, 0, 0), Ok(Ac::End(0)));
+        assert_eq!(read(5, 0, 0), Ok(Ac::End(2)));
         assert_eq!(read(6, 15, 1), value(14, -32_766));
         // a value the data ends inside
         let mut bits = Bits::new(&[0b0100_0000], 0);

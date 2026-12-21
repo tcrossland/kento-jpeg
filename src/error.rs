@@ -91,12 +91,16 @@ pub(crate) enum Fault {
     Ended,
     /// The next bits are no code of the Huffman table in use.
     NoCode,
-    /// An AC code with no value that is neither the end of a block nor a run of 16 zeros.
+    /// An AC code this kind of scan has no use for.
     NoMeaning,
-    /// A block's coefficients run past the 64th.
+    /// A block's coefficients run past the last its scan codes: the 64th, in a sequential file.
     PastLast,
     /// The DC differences add up to more than 16 bits hold.
     Dc,
+    /// An AC coefficient, its later bits still to come or not, is past what 16 bits hold.
+    Ac,
+    /// A run of blocks that end early goes past the last block it may count.
+    Run,
     /// A coefficient, dequantised, is past what `idct` takes.
     Coefficient,
     /// A block passes what `idct` takes between its two passes.
@@ -110,9 +114,11 @@ impl Fault {
         match self {
             Self::Ended => "a scan's data ends before its last block",
             Self::NoCode => "a scan's data has a code its Huffman table doesn't",
-            Self::NoMeaning => "a scan's data has a code that means nothing in a sequential file",
-            Self::PastLast => "a block has coefficients past its 64th",
+            Self::NoMeaning => "a scan's data has a code that means nothing in its kind of scan",
+            Self::PastLast => "a block has coefficients past the last its scan codes",
             Self::Dc => "a block's DC coefficient is past 16 bits",
+            Self::Ac => "a block has an AC coefficient past 16 bits",
+            Self::Run => "a run of blocks goes past the end of its scan or of its restart interval",
             Self::Coefficient => "a block has a coefficient past ±16,383 once it is dequantised",
             Self::FirstPass => {
                 "a block's values pass ±16,383 half way through its inverse transform"

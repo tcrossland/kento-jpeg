@@ -84,12 +84,21 @@ impl<'a> Bits<'a> {
     /// `size` bits hold stand for themselves, and the lower half for the negatives.
     #[inline]
     pub(crate) fn value(&mut self, size: u32) -> Result<i16, Fault> {
-        if size == 0 {
+        match size {
+            0 => Ok(0),
+            _ => Ok(signed(self.take(size)?, size)),
+        }
+    }
+
+    /// Takes `count` bits, 0 to 15 of them, as a number.
+    #[inline]
+    pub(crate) fn take(&mut self, count: u32) -> Result<u32, Fault> {
+        if count == 0 {
             return Ok(0);
         }
-        let stored = self.peek(size);
-        self.skip(size)?;
-        Ok(signed(stored, size))
+        let taken = self.peek(count);
+        self.skip(count)?;
+        Ok(taken)
     }
 
     /// The byte offset of what follows the data, once its last block is read: up to seven bits of padding are
@@ -161,18 +170,6 @@ fn has_ff(word: u64) -> bool {
     const LOW: u64 = 0x0101_0101_0101_0101;
     // the usual test for a zero byte, of the word's complement
     (!word).wrapping_sub(LOW) & word & (LOW << 7) != 0
-}
-
-/// The byte offset of the first marker after `at` that isn't a restart marker: past a scan's data, unread.
-pub(crate) fn past(file: &[u8], at: usize) -> usize {
-    let mut at = at;
-    loop {
-        match (data_byte(file, at), file.get(at + 1)) {
-            (Some((_, length)), _) => at += length,
-            (None, Some(0xD0..=0xD7)) => at += 2,
-            (None, _) => return at.min(file.len()),
-        }
-    }
 }
 
 #[cfg(test)]
@@ -300,14 +297,5 @@ mod tests {
         assert_eq!(of(15, [0, 32_767]), [-32_767, 32_767]);
         assert_eq!(of(15, [16_383, 16_384]), [-16_384, 16_384]);
         assert_eq!(Bits::new(&[], 0).value(0), Ok(0));
-    }
-
-    #[test]
-    fn a_scans_data_is_passed_over_with_its_restart_markers() {
-        let file = [1, 0xFF, 0, 0xFF, 0xD3, 2, 3, 0xFF, 0xC4, 0, 2, 0xFF, 0xD9];
-        assert_eq!(past(&file, 0), 7);
-        assert_eq!(past(&file[..6], 0), 6);
-        assert_eq!(past(&file[..4], 0), 3);
-        assert_eq!(past(&[], 0), 0);
     }
 }
