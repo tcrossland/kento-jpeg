@@ -166,7 +166,7 @@ the standard most often got wrong, and the errors are small and far from their c
       script and coefficients chosen by the input).
 - [x] Limits under test: a file at each limit is read and one past it refused, from the header where the brief
       says so. The scan limit's worst case timed and recorded.
-- [ ] A run of both targets for an agreed time (proposed: 24 CPU-hours each), and a scheduled fuzz job in CI.
+- [ ] A run of each of the three targets for an agreed time (proposed: 24 CPU-hours each), and a scheduled fuzz job in CI.
       The job is written, and hasn't run: there is no remote. The long run waits for its time to be agreed.
 - [x] Every `Error` message read through once for plain words; every public item documented with its `# Errors`.
 
@@ -402,7 +402,8 @@ bits that names a DC table never defined. Such a scan uses no table, and `djpeg`
 out that refusal and no other. Nothing else differed.
 
 **Against `djpeg`.** Of 6,000 made files, 4,568 decode and the rest are out of range. `djpeg` gives the same pixels
-for the 4,215 it can convert to RGB, with its vector code and without, the four-block layouts among them.
+for the 4,215 it can convert to RGB, with its vector code and without, the four-block layouts among them. After the
+review widened what is made, 6,000 more: 4,534 decode, and `djpeg` equals the 4,191 it can convert.
 
 **What the targets catch.** Four faults put into a copy, one at a time, each failed the test of 3,000 made files:
 Stage 4's panic, a sign lost in a later AC bit, the last quantisation table used in place of the first, and a DC
@@ -413,11 +414,22 @@ and the memory a 32-bit machine can address. Times and peak memory at 150 megapi
 0.9 MB file of 100 scans, takes 4.1 s.
 
 **Fuzzing so far.** On 2026-12-21, on `0bbc2a9`, two workers each for nine minutes: `open_decode` 3,398,846
-inputs, `agree` 1,959,922 and `agree_made` 847,570, from its short inputs. No panic and no disagreement. That is
-about 18 CPU-minutes a target, against the 24 CPU-hours proposed.
+inputs, `agree` 1,959,922 and `agree_made` 847,570, from its short inputs. From long seeds, as the job makes them,
+`agree_made` ran 288,358 more in eight minutes with one worker. The review ran some 990,000 of `agree_made` and 2.4
+million of `agree`. No panic and no disagreement. That is under an hour of CPU time a target, against the 24 CPU-hours
+proposed.
 
 ## Deviations
 
+- **Stage 5, review.** Thorough, on `95c941f..a972255`. `/code-review high` found one important fault, that GitHub
+  would drop the fuzz job's saved inputs between weekly runs, fixed by running twice a week. The reviewer (Sonnet,
+  14 min 17 s, 120,000 tokens) found no Critical finding and three Warnings, all fixed: no test had a band end in a code
+  for sixteen zeros, which made files now do in first and later scans; none had a run of 1,024 empty blocks or more,
+  which a test in `tests/decode.rs` now has; and CI ran the fuzz crate's tests without overflow checks. Its
+  Suggestions on comments and counts were taken. One was left: the fuzz job's saved inputs grow, as nothing thins them
+  out. Six faults put into a copy, one at a time, in the places it named, each fail a test. With the fixes in, the
+  build, the three test runs (81 passed each), `fuzz/`'s three tests, clippy natively, for `wasm32-wasip2` and for
+  `fuzz/`, and both `cargo fmt --check` are clean.
 - **Stage 5, checks run.** On `0bbc2a9`, macOS aarch64: `cargo build --release`, `cargo test`, `cargo test --profile
   checked` and `cargo test --target wasm32-wasip2 --profile checked` under Wasmtime (80 passed each), `cargo clippy
   --all-targets -- -D warnings` natively and for `wasm32-wasip2`, the same for `fuzz/`, `fuzz/`'s three tests, and
