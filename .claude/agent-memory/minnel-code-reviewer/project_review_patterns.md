@@ -36,3 +36,14 @@ Seen in the Stage 1 review and its re-run (branch feat/headers, 2026-12-21). Re-
 - **libjpeg latches a channel's quantisation table at the channel's first scan** (progressive: a DQT between scans
   is ignored; checked with djpeg on `420-progressive.jpg`, same pixels). Huffman tables are read per scan. Stage 2's
   decoder must do the same; Stage 1 only checks the table exists.
+
+Stage 2 review (range 409e280..2f53c16, 2026-12-21; re-check against current code):
+
+- **Parity loop is cheap and found nothing.** 14,102 mutated decodable corpus files decoded equal to `djpeg`
+  (none refused by djpeg), plus 182 `cjpeg` files (`-scans`, `-restart`, 1x2/2x1/1x1 equal factors, odd sizes)
+  equal. Redo this for Stage 3 (subsampling) rather than trusting the corpus hashes alone.
+- **`at` offsets in docs drift from code.** `Bits::error` reports `NoCode` at the code and `PastLast` or
+  `NoMeaning` after it; `Error::Damaged`'s doc ("where the fault starts") and architecture's "just past the code
+  at fault" each hold only for some faults. Check both when a `Fault` is added.
+- **Plan lags the last commit.** The "checks run" record named the commit before the final perf commit; the
+  author supplied the later record in the review prompt only. Run the commands natively and cite the prompt.
