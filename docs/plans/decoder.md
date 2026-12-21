@@ -3,7 +3,7 @@
 2026-12-21. The brief is [../brief.md](../brief.md): what the crate is, the reference pixels, what is read and
 refused, and the requirements. This plan is how it gets built.
 
-**Current stage:** 3, not started. Stages 1 and 2 are done and merged. Stage 0
+**Current stage:** 3, built and awaiting its merge. Stages 1 and 2 are done and merged. Stage 0
 is done but for the x86_64 timings, owed before Stage 6 is judged.
 
 ## Shape
@@ -131,14 +131,14 @@ which part is wrong; the single-block IDCT tests are what make Sonnet 5.5 plausi
 
 ### Stage 3: chroma upsampling and four components
 
-- [ ] `upsample`: the smooth filters for 4:2:2, 4:2:0 and 4:4:0, a row at a time, with libjpeg-turbo's rounding
+- [x] `upsample`: the smooth filters for 4:2:2, 4:2:0 and 4:4:0, a row at a time, with libjpeg-turbo's rounding
       (the alternating bias) and its edge rule. A baseline file keeps only the rows of samples the filter needs.
-- [ ] Non-interleaved sequential scans, and pictures whose sides aren't a multiple of the block size. Stage 2
+- [x] Non-interleaved sequential scans, and pictures whose sides aren't a multiple of the block size. Stage 2
       built both for channels at full size; what is left is their chroma at half size.
-- [ ] CMYK and YCCK to RGB with the arithmetic the brief gives.
-- [ ] Licence: as in Stage 2, for `upsample` if it is translated from `src/jdsample.c`, and for the CMYK
+- [x] CMYK and YCCK to RGB with the arithmetic the brief gives.
+- [x] Licence: as in Stage 2, for `upsample` if it is translated from `src/jdsample.c`, and for the CMYK
       arithmetic, which follows zune-jpeg.
-- [ ] Every baseline corpus file matches its hash.
+- [x] Every baseline corpus file matches its hash.
 
 **Model:** Sonnet 5.5. One place to change and a hash to match. Move to Opus 5.5 if the edges of odd-sized
 pictures won't match.
@@ -159,7 +159,7 @@ the standard most often got wrong, and the errors are small and far from their c
 ### Stage 5: hardening
 
 - [ ] The `agree` fuzz target: whenever `kento-jpeg` accepts a file, zune-jpeg 0.5.17 in strict mode must accept
-      it and give the same pixels. A block refused as out of range (decision 9) is no disagreement, and without
+      it and give the same pixels, but where luma is four blocks tall in a unit (Stage 3's results). A block refused as out of range (decision 9) is no disagreement, and without
       that rule the target would find one at once. If zune-jpeg differs inside the bounds, the target's claim
       narrows and the difference is recorded. Seeded from the corpus. If mutation alone rarely yields accepted files, add a
       small test-only writer in the fuzz crate that turns fuzz input into a valid file (tables, layout, scan
@@ -340,8 +340,42 @@ baseline vector instructions have no 32-bit multiply that keeps the low half, so
 the source of `6c999d4`, seeded with the corpus and the refusal files, with no panic. That is about a fortieth
 of Stage 1's rate, since an input that opens is now decoded.
 
+## Stage 3's results
+
+**What decodes.** Every sequential file of the corpus, 82 of 103. `decode` refuses the other 21, all progressive.
+
+**Against `djpeg`.** 3,368 pictures from `cjpeg` 3.2.2, half of noise and half of ramps, came out as `djpeg` gives
+them, with its vector code and without, with overflow checks on: every size from 1 to 19 a side and 60 larger, each
+in eight ways of writing 4:2:2, 4:2:0 and 4:4:0, with YCbCr and RGB, restarts, and scans in several orders. 1,848
+four-channel files from ImageMagick, of noise, as YCCK and with the Adobe marker changed to say CMYK, came out as
+zune-jpeg 0.5.17 gives them, at 1 to 47 wide and 1 to 33 tall, with the middle two channels in each of the four layouts.
+
+**The second oracle's gap.** Where luma is four blocks tall in a unit (`1x4,1x2,1x2` and `4x4,2x2,2x2`), zune-jpeg
+0.5.17 refuses the file or gives other pixels than `djpeg` for 778 of the 842 pictures. It agreed on all the rest.
+Stage 5's `agree` target must leave such files out.
+
+**Timings.** Best of 15 on an Apple M2, against zune-jpeg 0.5.17 with its vector code off. The large files are
+`great-wave.jpg` at three times its size, 3600 × 2418, encoded by `cjpeg` at quality 85. Stage 6's target is 1.2.
+
+| File | kento-jpeg, ms | zune-jpeg, ms | Ratio |
+| --- | --- | --- | --- |
+| `great-wave.jpg`, 4:2:0 | 3.8 | 3.2 | 1.19 |
+| large, 4:2:0 | 28.0 | 21.6 | 1.29 |
+| large, 4:2:2 | 33.7 | 24.8 | 1.36 |
+| large, 4:4:0 | 33.6 | 25.3 | 1.33 |
+| large, 4:4:4 | 44.6 | 30.1 | 1.48 |
+
+**Fuzzing.** `open_decode` ran 236,957 inputs in 46 s with no panic, on the source of `34edce8` but for comments.
+
 ## Deviations
 
+- **Stage 3, checks run.** On `34edce8`, macOS aarch64: `cargo build --release`, `cargo test`, `cargo test --profile
+  checked` and `cargo test --target wasm32-wasip2 --profile checked` under Wasmtime (74 passed each), `cargo clippy
+  --all-targets -- -D warnings` natively and for `wasm32-wasip2`, the same for `fuzz/`, `cargo fmt --check` and
+  `cargo publish --dry-run`, all clean.
+- **Stage 3, the corpus grew** by three files, to 103: `rgb-420`, and `440-tall` and `420-tall`, whose luma is four
+  blocks tall in a unit. The last two are listed in `ORACLE_DIFFERS`.
+- **Stage 3, the memory figure** counts two rows more, of the chroma at full width, where chroma is half size.
 - **Stage 2, pre-merge review.** `409e280..2f53c16`, thorough. `/code-review` at high found nothing it graded
   important. The reviewer (Sonnet) found no Critical finding, two Warnings and three Suggestions. It ran 14,102
   damaged corpus files and 182 more from `cjpeg`: no panic, and every file that decoded matched `djpeg`. Fixed
