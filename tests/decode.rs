@@ -530,6 +530,28 @@ fn a_progressive_block_out_of_range_is_placed_at_its_channels_last_scan() {
 }
 
 #[test]
+fn a_file_may_have_the_most_scans_and_no_more() {
+    // DC, then each AC coefficient alone: the first `twice` of them in two scans, a first pass and its last bit
+    let of = |twice: u8| {
+        let end = [ac(0, 0)];
+        let bands = (1..=63).flat_map(|place| match place <= twice {
+            true => vec![[place, place, 0, 1], [place, place, 1, 0]],
+            false => vec![[place, place, 0, 0]],
+        });
+        let bands: Vec<Pass<'_>> = bands.map(|band| (band, &end[..])).collect();
+        passes(1, &[], &[&[NO_DC][..], &bands].concat())
+    };
+    let most = kento_jpeg::MOST_SCANS as u8;
+    let (within, _) = of(most - 64);
+    assert_eq!(decode(&within), Ok(vec![128; 8 * 8 * 3]));
+    let (past, last) = of(most - 63);
+    assert_eq!(
+        refusal(&past),
+        format!("it would take too much work: it has more than 100 scans (byte {last})")
+    );
+}
+
+#[test]
 fn a_picture_past_all_memory_is_refused() {
     // 65,535 a side at 4:4:4 takes 12.9 GB: past what a 32-bit machine can address, and no work on any other,
     // since its data ends at once

@@ -24,7 +24,9 @@ pub use header::MOST_SCANS;
 /// The largest picture a caller will take: the most pixels a side, and the most in all.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
+    /// The most pixels a side: a width or height of this many is taken.
     pub most_side: u32,
+    /// The most pixels in all, width × height: a picture of this many is taken.
     pub most_pixels: u64,
 }
 
