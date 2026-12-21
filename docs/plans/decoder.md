@@ -3,8 +3,7 @@
 2026-12-21. The brief is [../brief.md](../brief.md): what the crate is, the reference pixels, what is read and
 refused, and the requirements. This plan is how it gets built.
 
-**Current stage:** 1, built and reviewed, not merged. Before Stage 2 the user settles the rule for samples out
-of range and the licence expression (Deviations). Stage 0
+**Current stage:** 1, built and reviewed, not merged. Stage 0
 is done but for the x86_64 timings, owed before Stage 6 is judged.
 
 ## Shape
@@ -119,6 +118,10 @@ Sonnet 5.5 if the refusal files are written first and each check has a test.
       in `NOTICE`, and correct `NOTICE`'s sentence that the code was written for this crate.
 - [ ] `idct`: libjpeg-turbo's accurate integer IDCT step for step, dequantising as it goes, with its exact
       shortcut for a column of zero AC coefficients. Unit tests on single-block files against `djpeg`.
+- [ ] `idct` refuses a block out of range (decision 9): a dequantised coefficient or first-pass result past
+      ±16,383, or a sample before the level shift outside −512 to 511, each computed without wrapping. Files in
+      `tests/refused/` at each bound and corpus files just inside, their hashes the same from `djpeg` with and
+      without `JSIMD_FORCENONE=1`. `expect.sh` hashes every file on both paths and fails if they differ.
 - [ ] `colour`: grey to RGB, YCbCr to RGB in libjpeg-turbo's fixed point, RGB copied.
 - [ ] Grey, 4:4:4 and RGB corpus files, baseline, match their hashes.
 
@@ -154,7 +157,9 @@ the standard most often got wrong, and the errors are small and far from their c
 ### Stage 5: hardening
 
 - [ ] The `agree` fuzz target: whenever `kento-jpeg` accepts a file, zune-jpeg 0.5.17 in strict mode must accept
-      it and give the same pixels. Seeded from the corpus. If mutation alone rarely yields accepted files, add a
+      it and give the same pixels. A block refused as out of range (decision 9) is no disagreement, and without
+      that rule the target would find one at once. If zune-jpeg differs inside the bounds, the target's claim
+      narrows and the difference is recorded. Seeded from the corpus. If mutation alone rarely yields accepted files, add a
       small test-only writer in the fuzz crate that turns fuzz input into a valid file (tables, layout, scan
       script and coefficients chosen by the input).
 - [ ] Limits under test: a file at each limit is read and one past it refused, from the header where the brief
@@ -206,6 +211,10 @@ Settled by the user on 2026-12-21, and written into the brief.
 7. **kento's pin** stays at zune-jpeg 0.5.15 until Stage 7, so its traces change once, at the swap.
 8. **A four-channel file** is read only where K is stored at luma's resolution, as in `ycck.jpg` and
    `ycck-420.jpg`. One whose K is stored smaller is refused.
+9. **Samples out of range** are refused, a block at a time: a dequantised coefficient or first-pass result past
+   ±16,383, or a sample before the level shift outside −512 to 511. Settled on 2026-12-21, knowing that
+   `cjpeg -quality 1` with 16-bit tables can leave the range on synthetic two-level noise.
+10. **The licence expression** is `Apache-2.0 AND IJG`, settled on 2026-12-21.
 
 ## Stage 0's results
 
@@ -324,7 +333,7 @@ refusal files, with no panic; and 25.7 million in 61 s on `260969d`, after the r
 - **Stage 1, 4:4:0 is smoothed at any width.** The plan had said chroma is smoothed only where stored more than
   two samples wide. `jinit_upsampler` applies that test to 4:2:2 and 4:2:0 alone. `1x16-440.jpg` and
   `2x16-440.jpg` hold Stage 3 to it: `djpeg -nosmooth` changes 39 and 67 bytes of their output.
-- **Stage 1, samples out of range: found, rule not yet settled.** libjpeg-turbo's C IDCT (`jpeg_idct_islow` in
+- **Stage 1, samples out of range.** libjpeg-turbo's C IDCT (`jpeg_idct_islow` in
   `src/jidctint.c`) looks its result up through `RANGE_MASK`, which clamps a sample only while it is within
   −512 to 511 before the level shift and wraps beyond; the vector IDCTs saturate. On this Mac (aarch64, NEON),
   a noise picture at quality 100 with every quantisation value overwritten decodes differently with
@@ -332,10 +341,10 @@ refusal files, with no panic; and 25.7 million in 61 s on `260969d`, after the r
   arithmetic matched `djpeg` with the vector code off on every file tried, and every block the two paths
   differed on was outside the range. All 92 corpus files decode the same on both paths. `cjpeg -quality 1`
   without `-baseline` reached −527 and 513 on three of 150 synthetic two-level pictures, and `djpeg`'s two
-  paths differ on those files; with 8-bit tables the widest of 4,500 files was 460. The rule is the user's to
-  settle before Stage 2.
-- **Stage 1, the licence expression.** `Apache-2.0 AND IJG` is proposed for `Cargo.toml`, not yet written.
-  cargo packages and dry-run publishes the crate with it, and `IJG` is in the SPDX list.
+  paths differ on those files; with 8-bit tables the widest of 4,500 files was 460. Decision 9 is the
+  rule, and docs/architecture.md has its derivation.
+- **Stage 1, the licence expression.** `Cargo.toml` says `Apache-2.0 AND IJG` (decision 10). cargo packages and
+  dry-run publishes the crate with it, and `IJG` is in the SPDX list; a publish to crates.io is untested.
 - **Stage 1, pre-merge review, re-run.** `18657cd..260969d`, thorough. `/code-review` at high found nothing it
   graded important. The reviewer (Sonnet, 3 min 18 s, 87,000 tokens) found no Critical finding, three Warnings
   and four Suggestions. Fixed since: the brief's and architecture's account of what `djpeg` does with each

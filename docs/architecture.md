@@ -140,7 +140,17 @@ result. The steps that decide a pixel's value follow libjpeg-turbo's fixed-point
 the reference pixels are its output:
 
 - **The IDCT** (`idct`): the accurate integer transform, its constants and both rounding steps. *Detail to come in
-  Stage 2.*
+  Stage 2.* A block is refused, as damaged, if any of three values computed exactly leaves its range: a
+  dequantised coefficient or a first-pass result past ±16,383, or a sample before the level shift outside −512
+  to 511. Past the last, libjpeg-turbo has no one answer: `jpeg_idct_islow` in its `src/jidctint.c` looks the
+  sample up through `RANGE_MASK`, 1023, in the table `prepare_range_limit_table` in `src/jdmaster.c` builds,
+  which clamps inside that range and wraps outside it, and its vector IDCTs saturate. The first two keep the
+  vector IDCTs exact: they hold both values in 16 bits and add two at a time, so 16,383 is the most that adds
+  without loss, and with it every intermediate fits 32 bits (1.70 × 10⁹ at most). Measured on aarch64 on
+  2026-12-21: a model of the C arithmetic matched `djpeg` with `JSIMD_FORCENONE=1` on every file tried, and
+  every block the two paths differed on was outside these bounds. The SSE2 and NEON IDCTs were read; the AVX2,
+  MMX, MMI, AltiVec and RVV ones were not. Files `cjpeg` made from adversarial pictures at every quality
+  reached 1,649, 10,280 and, with 8-bit tables, 460; at quality 1 with 16-bit tables, −527 and 513.
 - **Upsampling** (`upsample`): the smooth filters for 4:2:2, 4:2:0 and 4:4:0, their rounding and their rule at a
   picture's edges. *Detail to come in Stage 3.*
 - **Colour** (`colour`): YCbCr to RGB in fixed point; CMYK and YCCK by zune-jpeg 0.5.17's arithmetic, which
