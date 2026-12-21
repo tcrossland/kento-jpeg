@@ -1,6 +1,5 @@
-//! A file, which kento-jpeg never trusts: any bytes must be opened or refused with an `Error`, and never panic.
-//! A file that opens has a size within the limits it was opened with. Decoding joins this target when it is
-//! built.
+//! A file, which kento-jpeg never trusts: any bytes must be decoded or refused with an `Error`, and never panic.
+//! A file that opens has a size within the limits it was opened with, and one that decodes has three bytes a pixel.
 //!
 //! Seed it with the test files: `cargo +nightly fuzz run open_decode fuzz/corpus/open_decode tests/corpus
 //! tests/refused -- -dict=fuzz/open_decode.dict`.
@@ -21,6 +20,10 @@ fuzz_target!(|data: &[u8]| {
         assert!(
             (1..=LIMITS.most_side).contains(&width) && (1..=LIMITS.most_side).contains(&height)
         );
-        assert!(u64::from(width) * u64::from(height) <= LIMITS.most_pixels);
+        let pixels = u64::from(width) * u64::from(height);
+        assert!(pixels <= LIMITS.most_pixels);
+        if let Ok(rgb) = jpeg.decode() {
+            assert_eq!(rgb.len() as u64, 3 * pixels);
+        }
     }
 });
