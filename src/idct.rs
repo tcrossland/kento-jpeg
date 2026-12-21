@@ -468,10 +468,11 @@ mod tests {
 
     #[test]
     fn a_stored_block_gives_what_dequantising_it_whole_gives() {
-        // steps of 0 among them, where a coefficient stored isn't 0 and its product is
-        let quant: [u16; 64] = std::array::from_fn(|place| (place as u16 * 37) % 5);
+        // steps of 0 among them, where a coefficient stored isn't 0 and its product is, but not the DC's, so that
+        // a block of DC alone can be refused
+        let quant: [u16; 64] = std::array::from_fn(|place| (place as u16 * 37 + 3) % 5);
         let (mut kept, mut refused) = (0, 0);
-        for (rows, columns) in [(1, 1), (2, 3), (4, 4), (8, 4), (4, 8), (8, 8)] {
+        for (rows, columns) in [(1, 1), (2, 2), (2, 3), (4, 4), (8, 4), (4, 8), (8, 8)] {
             for made in blocks(rows, columns) {
                 let block = made.map(|value| i16::try_from(value).unwrap());
                 let whole: [i32; 64] =

@@ -551,6 +551,14 @@ sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06
 
 ## Deviations
 
+- **Progressive blocks dequantised in the transform, review.** Thorough, on `a1f520a..c3cd2f7`. `/code-review` (high)
+  found no important issue. The reviewer (Sonnet, at high effort, 6 min, 62,000 tokens) found no Critical finding or
+  Warning. It re-ran the native build, tests, clippy and fmt; decoded 150,000 mutated progressive corpus files with
+  `a1f520a` and the branch, identical pixels or refusals on every one, 25,618 of them refused for a coefficient; and
+  found two edits that `cargo test` missed: `stored` without its check for a block of DC alone or a 2 × 2 corner. Both
+  Suggestions are taken: the test's quantisation table no longer has a step of 0 at the DC, its sizes include 2 × 2,
+  and both edits now fail it (checked); and the IDCT bullet in `docs/architecture.md` is rewrapped. `cargo test
+  --release` and `--profile checked` (86 passed each), `cargo clippy` and `cargo fmt --check` were clean after.
 - **Progressive blocks dequantised in the transform.** From the private backlog's item on progressive files, the
   widest gap. `sample` on the Met's progressive great-wave put 20% of kento-jpeg's time in `idct::prepared`, which
   multiplied all 64 stored coefficients into a new array before the transform. Now `idct::stored` finds the corner
