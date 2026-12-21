@@ -506,17 +506,27 @@ runner, twice, so its ratios show how far a shared runner moves them.
 
 ## Deviations
 
-- **The Time workflow.** For Stage 6's owed x86_64 figure. `examples/time_files.py` takes the originals through
-  kento's `bench/originals.py` at a pinned commit, which checks each file's SHA-256. Where a museum serves another file
-  of the same picture, it rebuilds the recorded one with `jpegtran` if it can, and marks the row if not: the Met's
-  great-wave is now progressive with metadata, and `jpegtran -copy none -optimize`, less the JFIF segment it adds,
-  gives back the recorded `cbb9988f…` exactly. The three progressive files are the runner's `jpegtran -progressive`,
-  whose bytes may differ from those timed on the M2 but whose coefficients don't. The run's summary holds the
-  runner's image, `lscpu` and `free`, each file's SHA-256 and source, and the two passes. The fetch step and the
-  timing example were run on the M2 against kento's cached originals, and the rebuild against the Met's current file;
-  the museums have not been fetched from a runner yet. Checks on the commit that adds it, macOS aarch64: `cargo build
+- **The Time workflow.** For Stage 6's owed x86_64 figure. `examples/time_files.py` takes the originals through kento's
+  `bench/originals.py` at a pinned commit, which checks each file's SHA-256. Where a museum serves another file of the
+  same picture, it rebuilds the recorded one with `jpegtran` if it can, and marks the row if not: the Met's great-wave
+  is now progressive with metadata, and `jpegtran -copy none -optimize`, less the JFIF segment it adds, gives back the
+  recorded `cbb9988f…` exactly. The three progressive files are the runner's `jpegtran -progressive`, whose bytes may
+  differ from those timed on the M2 but whose coefficients don't. The run's summary holds the runner's image, `lscpu`
+  and `free`, `jpegtran`'s version, the start of each file's SHA-256 and its source, and the two passes. Every step runs
+  under `bash -eo pipefail`, so a failure piped into the summary still fails the run. The fetch step and the timing
+  example were run on the M2 against kento's cached originals, and the rebuild against the Met's current file; the
+  museums have not been fetched from a runner yet. Checks on the commit that adds it, macOS aarch64: `cargo build
   --release`, `cargo test` (84 passed, and 1 doc-test), `cargo clippy --all-targets -- -D warnings` and `cargo fmt
-  --check`, all clean; no Rust changed.
+  --check`, all clean; no Rust changed. The reviewer also ran the fetch with the three cached Met files deleted, so the
+  Met was fetched live, and all three were rebuilt to their recorded hashes.
+- **The Time workflow, review.** Thorough, on `ad8b696..d52faad`. `/code-review` at high found two issues it graded
+  important: the Met's newer files would have been timed in place of the recorded ones, and `apt-get` installed without
+  `apt-get update`. Both are fixed in that range. The reviewer (Sonnet, 2 min 23 s, 60,000 tokens) found no Critical
+  finding and one Warning: steps piped into `tee` would pass on a failure, since a `run:` with no `shell:` gets no
+  pipefail. Fixed with `shell: bash` for the job. Of its four Suggestions, two are taken: `jpegtran`'s version in the
+  summary, and the plan's wording on the hashes. Left: a note in the workflow that its first run waits for main,
+  since GitHub dispatches a new workflow only from the default branch; and nothing to add on museums refusing a runner,
+  which now fails the run.
 - **After 0.1.0, the corpus grew by two.** `420-no-jfif.jpg` and `420-progressive-no-jfif.jpg` are `420` and
   `420-progressive` less their JFIF segment. Until them, the corpus's one YCbCr file without that segment was
   `444-dqt-between.jpg`, which is made of chosen blocks, extended sequential and 4:4:4. `djpeg`, kento-jpeg and

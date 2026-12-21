@@ -25,6 +25,10 @@ jobs:
     env:
       CARGO_INCREMENTAL: 0
       BEST: ${{ inputs.best }}
+    defaults:
+      run:
+        # named, so GitHub adds -o pipefail: the steps pipe into tee, which would hide a failure before it
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -56,6 +60,8 @@ jobs:
           rustup toolchain install --no-self-update
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends libjpeg-turbo-progs
+          { echo "jpegtran, which rebuilds and makes progressive: $(jpegtran -version 2>&1 | head -1)"; echo; } \
+            | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Cache the originals, which come from the museums
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:

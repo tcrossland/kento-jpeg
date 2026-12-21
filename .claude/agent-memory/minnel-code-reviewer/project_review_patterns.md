@@ -44,3 +44,9 @@ Seen in the Stage 1 review and its re-run (branch feat/headers, 2026-12-21). Re-
   and its ten variants" for the shared hash; count the lines with that hash in `expected.sha256` (13 with the no-JFIF
   pair) after any corpus addition. Cheap checks that held: `expect.sh` and `make.sh` run in a scratch copy of the corpus
   reproduce every hash and byte; `shasum -c expected.sha256` is meaningless (hashes are of the PPM, not the file).
+- **Workflow steps that end in `| tee -a "$GITHUB_STEP_SUMMARY"` mask failure (Time workflow, 2026-12-21).** A `run:`
+  with no `shell:` is `bash -e {0}` without pipefail, so the pipeline's status is tee's. Reproduce with
+  `bash -e -c '{ echo a; false; } | tee /dev/null'` (exit 0) against `bash --noprofile --norc -eo pipefail -c ...`
+  (exit 1). Check every such step in `.github/workflows/`, since the failing command is the one the job exists for.
+  Also: a new `workflow_dispatch` workflow generally can't be dispatched from a branch until the file is on the default
+  branch (as I understand GitHub; not verified here), so its first real run comes after merge.

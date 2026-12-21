@@ -42,3 +42,8 @@ Checked 2026-12-21 on the maintainer's macOS machine.
   lockfile "package collision" otherwise), and depend on both with `package = ...`; compare pixels and the
   `{e:?}` text. Needs no `djpeg`, and also pins the error variants and offsets. `[profile.release]
   overflow-checks = true` in the scratch crate applies to the path deps. 618,000 inputs took 80 s.
+
+- Network works from the review sandbox (2026-12-21). To run kento's bench fetcher without touching kento: `git archive
+  <sha> bench | tar -x -C <scratch>/kento`, clone its cache with `cp -Rc` (APFS, instant) to
+  `<scratch>/kento/target/bench/originals`, delete entries to force a museum fetch, and run
+  `python3 -I -B examples/time_files.py <scratch>/kento <scratch>/files`. kento's cache has the recorded originals only.
