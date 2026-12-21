@@ -4,6 +4,10 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ## [Unreleased]
 
+### Changed
+
+- Sequential files decode 7–9% faster in Wasm (`wasm32-wasip2`); native builds and the pixels are unchanged.
+
 ### Added
 
 - The README's "On x86_64": build for `x86-64-v2` (SSE4.2 and POPCNT, Nehalem and Bulldozer on), which keeps decoding

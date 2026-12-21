@@ -540,6 +540,15 @@ sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06
 
 ## Deviations
 
+- **`AcTable::next` always inlined.** Found 2026-12-21 while looking for why plain Wasm is slower than plain C: LLVM
+  inlines it into `scan::block` on aarch64 but leaves it a call for each coefficient in `wasm32`, at the same
+  `#[inline]`. `#[inline(always)]` is exact. `examples/time.rs` in Wasm, best of seven, alternating `main` and the
+  branch twice with the fuzz run paused: great-wave 104.4 to 97.4 ms, young-woman 133.8 to 124.3, harvesters 115.4
+  to 106.4, madame-x 85.3 to 80.0, great-wave made progressive 193.4 to 191.1. The bench driver natively gave 40.6
+  and 40.4 ms on great-wave before and after. Checks on `f16f69b` plus the change, before committing: `cargo build
+  --release`, `cargo test --release` (85 passed), `cargo test --profile checked` natively and for `wasm32-wasip2`
+  under Wasmtime 51.0.2 (85 passed each), `cargo test --release --target wasm32-wasip2` (85 passed), `cargo clippy
+  --all-targets -- -D warnings` and `cargo fmt --check`, all clean.
 - **Stage 6 on x86_64, accepted at `x86-64-v2`.** The user chose on 2026-12-21 to document `x86-64-v2` rather than
   change the arithmetic for x86_64. The README tells x86_64 callers to build for it, with a `.cargo/config.toml` for
   every x86_64 target and nothing else, which `cargo build -v` showed passing `-C target-cpu=x86-64-v2` for

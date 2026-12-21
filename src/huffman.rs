@@ -110,7 +110,9 @@ impl AcTable {
     }
 
     /// What the next code stands for, with its value read. The buffer must have been filled.
-    #[inline]
+    // Always: with a plain `#[inline]` LLVM inlines it on aarch64 but leaves it a call for each coefficient in
+    // wasm32, where sequential files took 7–9% longer to decode.
+    #[inline(always)]
     pub(crate) fn next(&self, bits: &mut Bits<'_>) -> Result<Ac, Fault> {
         let entry = self.whole[bits.peek(SHORT) as usize];
         if entry != 0 {
