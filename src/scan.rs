@@ -429,7 +429,8 @@ fn ac_bit(
     block: &mut [i16; 64],
 ) -> Result<(), Fault> {
     let one = 1i16 << low;
-    let mut places = ZIGZAG[band].iter().map(|&place| usize::from(place));
+    // every place is below 64, so the mask changes none; it saves a bounds check on each coefficient passed
+    let mut places = ZIGZAG[band].iter().map(|&place| usize::from(place) & 63);
     while *run == 0 && places.len() > 0 {
         bits.fill();
         let symbol = table.symbol(bits)?;
@@ -502,9 +503,7 @@ pub(crate) fn finished(
                 let blocks = &store.blocks[(unit_y * tall + y) * store.across..][..covers.0];
                 for (column, block) in blocks.iter().enumerate() {
                     let stride = rows.stride;
-                    let (whole, extent) =
-                        idct::prepared(block, quant).map_err(|fault| (channel, fault))?;
-                    idct::samples(&whole, extent, rows.block(column, y), stride)
+                    idct::stored(block, quant, rows.block(column, y), stride)
                         .map_err(|fault| (channel, fault))?;
                 }
             }

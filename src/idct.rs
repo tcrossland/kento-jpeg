@@ -4,8 +4,9 @@
 //! passes, columns and then rows, and the same rounding after each. Where a value leaves the range in which
 //! libjpeg-turbo's C and vector transforms agree, it returns a `Fault` in place of samples. docs/architecture.md
 //! says where those ranges come from. Each value is checked where it is made, with no loop of its own: a
-//! dequantised coefficient where it is dequantised, which for a sequential file is in `scan`, and a result of the
-//! first pass, or a sample, where the pass writes it.
+//! dequantised coefficient where it is dequantised, which for a sequential file is in `scan` and for a progressive
+//! one as `stored` copies the block's corner for the transform, and a result of the first pass, or a sample, where
+//! the pass writes it.
 //!
 //! The first pass transforms the block's columns together, one step for all of them before the next, with a
 //! row of the block one to a row of the array: a compiler can put a row in a vector register that way. The second
@@ -54,39 +55,10 @@ pub(crate) fn in_range(furthest: u32) -> bool {
     furthest <= 2 * MOST as u32
 }
 
-/// A block's coefficients times the steps of its channel's quantisation table, place by place, with their
-/// `extent`, in one pass: or `Fault::Coefficient` if one is past `MOST` either side of 0. A product is at most
-/// 32,768 × 65,535 either side of 0, which 32 bits hold.
-pub(crate) fn prepared(
-    coefficients: &[i16; 64],
-    quant: &[u16; 64],
-) -> Result<([i32; 64], (usize, usize)), Fault> {
-    let mut whole = [0; 64];
-    let (mut rows, mut columns, mut furthest) = (0, 0u32, 0);
-    for row in 0..8 {
-        let mut any = 0;
-        for column in 0..8 {
-            let place = row * 8 + column;
-            let value = i32::from(coefficients[place]) * i32::from(quant[place]);
-            whole[place] = value;
-            columns |= u32::from(value != 0) << column;
-            any |= value;
-            furthest = furthest.max(reach(value));
-        }
-        if any != 0 {
-            rows = row + 1;
-        }
-    }
-    if !in_range(furthest) {
-        return Err(Fault::Coefficient);
-    }
-    Ok((whole, (rows, (32 - columns.leading_zeros()) as usize)))
-}
-
 /// Writes the samples of a block from its dequantised coefficients, in rows from the lowest frequency. Row `n`
 /// of the block goes to the eight bytes of `into` from `n * stride`. `extent` is how many rows and columns from
 /// the first hold every coefficient that isn't 0, or more: what `extent` gives, or what the decoder kept. The
-/// caller has refused a block with a coefficient past `MOST` either side of 0, as `prepared` does.
+/// caller has refused a block with a coefficient past `MOST` either side of 0.
 pub(crate) fn samples(
     coefficients: &[i32; 64],
     extent: (usize, usize),
@@ -95,13 +67,51 @@ pub(crate) fn samples(
 ) -> Result<(), Fault> {
     // The transform of the corner that holds every coefficient but the zeros is the transform of the block: what
     // it leaves out are sums and products of 0. Most blocks of most pictures fit a small corner.
+    let load = |place: usize| coefficients[place];
     match extent {
-        (..=1, ..=1) => corner::<1, 1>(coefficients, into, stride),
-        (..=2, ..=2) => corner::<2, 2>(coefficients, into, stride),
-        (..=4, ..=4) => corner::<4, 4>(coefficients, into, stride),
-        (_, ..=4) => corner::<8, 4>(coefficients, into, stride),
-        (..=4, _) => corner::<4, 8>(coefficients, into, stride),
-        _ => corner::<8, 8>(coefficients, into, stride),
+        (..=1, ..=1) => corner::<1, 1>(load, false, into, stride),
+        (..=2, ..=2) => corner::<2, 2>(load, false, into, stride),
+        (..=4, ..=4) => corner::<4, 4>(load, false, into, stride),
+        (_, ..=4) => corner::<8, 4>(load, false, into, stride),
+        (..=4, _) => corner::<4, 8>(load, false, into, stride),
+        _ => corner::<8, 8>(load, false, into, stride),
+    }
+}
+
+/// `samples` from a block's coefficients as a progressive file stores them, and its channel's quantisation table:
+/// or `Fault::Coefficient` if a coefficient is past `MOST` either side of 0 once it is dequantised. A product is at
+/// most 32,768 × 65,535 either side of 0, which 32 bits hold.
+///
+/// Only the corner that holds the coefficients is dequantised and checked, as the transform copies it: the rest
+/// are 0. The corner is found from the coefficients, not their products, by the rule of `extent`; where a step is
+/// 0 it can be larger than the products need, which changes no sample.
+pub(crate) fn stored(
+    block: &[i16; 64],
+    quant: &[u16; 64],
+    into: &mut [u8],
+    stride: usize,
+) -> Result<(), Fault> {
+    let mut columns = [0i16; 8];
+    let mut rows = 0;
+    for (index, row) in block.as_chunks::<8>().0.iter().enumerate() {
+        let mut any = 0;
+        for column in 0..8 {
+            columns[column] |= row[column];
+            any |= row[column];
+        }
+        if any != 0 {
+            rows = index + 1;
+        }
+    }
+    let last = columns.iter().rposition(|&column| column != 0);
+    let load = |place: usize| i32::from(block[place]) * i32::from(quant[place]);
+    match (rows, last.map_or(0, |last| last + 1)) {
+        (..=1, ..=1) => corner::<1, 1>(load, true, into, stride),
+        (..=2, ..=2) => corner::<2, 2>(load, true, into, stride),
+        (..=4, ..=4) => corner::<4, 4>(load, true, into, stride),
+        (_, ..=4) => corner::<8, 4>(load, true, into, stride),
+        (..=4, _) => corner::<4, 8>(load, true, into, stride),
+        _ => corner::<8, 8>(load, true, into, stride),
     }
 }
 
@@ -124,21 +134,32 @@ pub(crate) fn extent(coefficients: &[i32; 64]) -> (usize, usize) {
     (rows, last.map_or(0, |last| last + 1))
 }
 
-/// The samples of a block whose coefficients past the first `ROWS` rows and `COLUMNS` columns are all 0.
+/// The samples of a block whose coefficients past the first `ROWS` rows and `COLUMNS` columns are all 0. `load`
+/// gives the dequantised coefficient at a place. With `check` it refuses the block if one is out of range; without,
+/// the caller has checked them.
+// Always: each caller's `load` and `check` are then known here, so the copy costs no call or test for them.
+#[inline(always)]
 fn corner<const ROWS: usize, const COLUMNS: usize>(
-    coefficients: &[i32; 64],
+    load: impl Fn(usize) -> i32,
+    check: bool,
     into: &mut [u8],
     stride: usize,
 ) -> Result<(), Fault> {
     // the lines are the block's columns, so a row of the block is a row here
     let mut lines: Lines = [[0; 8]; 8];
-    for row in 0..ROWS {
-        for column in 0..COLUMNS {
-            lines[row][column] = coefficients[row * 8 + column];
+    let mut reached = 0;
+    for (row, line) in lines[..ROWS].iter_mut().enumerate() {
+        for (column, slot) in line[..COLUMNS].iter_mut().enumerate() {
+            let value = load(row * 8 + column);
+            reached = reached.max(reach(value));
+            *slot = value;
         }
     }
-    // the caller checked the coefficients; the checked builds and the fuzz targets confirm it
-    debug_assert!(within::<ROWS, COLUMNS>(&lines));
+    if check && !in_range(reached) {
+        return Err(Fault::Coefficient);
+    }
+    // the checked builds and the fuzz targets confirm that a caller that checked did so
+    debug_assert!(in_range(reached));
 
     let mut done: Lines = [[0; 8]; 8];
     if !in_range(pass::<ROWS, COLUMNS>(
@@ -176,12 +197,6 @@ fn corner<const ROWS: usize, const COLUMNS: usize>(
         return Err(Fault::Sample);
     }
     Ok(())
-}
-
-/// Whether each of the first `VALUES` values of the first `COUNT` lines is from `-MOST` to `MOST`.
-fn within<const VALUES: usize, const COUNT: usize>(lines: &Lines) -> bool {
-    let values = lines[..VALUES].iter().flat_map(|row| &row[..COUNT]);
-    in_range(values.map(|&value| reach(value)).max().unwrap_or(0))
 }
 
 /// One pass over the first `COUNT` lines, whose values past the first `VALUES` are 0: each transformed and
@@ -267,11 +282,16 @@ mod tests {
 
     const ONES: [u16; 64] = [1; 64];
 
+    /// Whether each of the first `VALUES` values of the first `COUNT` lines is from `-MOST` to `MOST`.
+    fn within<const VALUES: usize, const COUNT: usize>(lines: &Lines) -> bool {
+        let values = lines[..VALUES].iter().flat_map(|row| &row[..COUNT]);
+        in_range(values.map(|&value| reach(value)).max().unwrap_or(0))
+    }
+
     /// The samples of a block, row by row, from its coefficients and a quantisation table.
     fn samples(coefficients: &[i16; 64], quant: &[u16; 64]) -> Result<[u8; 64], Fault> {
         let mut samples = [0; 64];
-        let (whole, extent) = prepared(coefficients, quant)?;
-        super::samples(&whole, extent, &mut samples, 8)?;
+        stored(coefficients, quant, &mut samples, 8)?;
         Ok(samples)
     }
 
@@ -413,9 +433,9 @@ mod tests {
                 if !within::<8, 8>(&lines(&block)) {
                     continue;
                 }
-                let expected = super::corner::<8, 8>(&block, &mut whole, 8);
+                let expected = super::corner::<8, 8>(|place| block[place], false, &mut whole, 8);
                 assert_eq!(
-                    super::corner::<ROWS, COLUMNS>(&block, &mut corner, 8),
+                    super::corner::<ROWS, COLUMNS>(|place| block[place], false, &mut corner, 8),
                     expected
                 );
                 assert!(expected.is_err() || whole == corner);
@@ -447,25 +467,27 @@ mod tests {
     }
 
     #[test]
-    fn a_block_is_prepared_as_dequantising_and_finding_its_extent_would_have_it() {
-        let quant: [u16; 64] = std::array::from_fn(|place| 1 + (place as u16 * 37) % 5);
+    fn a_stored_block_gives_what_dequantising_it_whole_gives() {
+        // steps of 0 among them, where a coefficient stored isn't 0 and its product is
+        let quant: [u16; 64] = std::array::from_fn(|place| (place as u16 * 37) % 5);
         let (mut kept, mut refused) = (0, 0);
         for (rows, columns) in [(1, 1), (2, 3), (4, 4), (8, 4), (4, 8), (8, 8)] {
             for made in blocks(rows, columns) {
                 let block = made.map(|value| i16::try_from(value).unwrap());
                 let whole: [i32; 64] =
                     std::array::from_fn(|place| i32::from(block[place]) * i32::from(quant[place]));
-                match prepared(&block, &quant) {
-                    Ok(got) => {
-                        assert!(within::<8, 8>(&lines(&whole)));
-                        assert_eq!(got, (whole, extent(&whole)));
-                        kept += 1;
-                    }
-                    Err(fault) => {
-                        assert_eq!(fault, Fault::Coefficient);
-                        assert!(!within::<8, 8>(&lines(&whole)));
-                        refused += 1;
-                    }
+                let (mut expected, mut got) = ([0; 64], [0; 64]);
+                let result = stored(&block, &quant, &mut got, 8);
+                if within::<8, 8>(&lines(&whole)) {
+                    assert_eq!(
+                        result,
+                        super::samples(&whole, extent(&whole), &mut expected, 8)
+                    );
+                    assert!(result.is_err() || got == expected);
+                    kept += 1;
+                } else {
+                    assert_eq!(result, Err(Fault::Coefficient));
+                    refused += 1;
                 }
             }
         }

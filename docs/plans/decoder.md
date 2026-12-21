@@ -551,6 +551,35 @@ sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06
 
 ## Deviations
 
+- **Progressive blocks dequantised in the transform.** From the private backlog's item on progressive files, the
+  widest gap. `sample` on the Met's progressive great-wave put 20% of kento-jpeg's time in `idct::prepared`, which
+  multiplied all 64 stored coefficients into a new array before the transform. Now `idct::stored` finds the corner
+  from the stored coefficients and `corner` dequantises and checks only that corner as it copies it, through a
+  loader; sequential blocks pass a plain one and no check. A step of 0 can make the corner larger than the products
+  need, which changes no sample. On a progressive file with successive approximation, 58% of the time was in
+  `ac_bit` and `correct`; a `& 63` on each zigzag place drops a bounds check there. A one-bit read in `correct`, and
+  the mask in `ac_band`, gained nothing and are left out. `examples/time.rs`, alternating `a1f520a` and the branch
+  twice, best of 5 natively and of 3 in Wasm, nothing else running:
+
+  | File | Native before (ms) | after | Wasm before | after | Wasm `simd128` before | after |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | Met great-wave, progressive | 55.2 | 50.9 | 123.8 | 113.1 | 88.3 | 79.2 |
+  | great-wave, successive approximation | 104.3 | 95.6 | 188.8 | 178.1 | 159.7 | 146.6 |
+  | sudden-shower, progressive | 65.0 | 63.4 | 97.2 | 97.4 | 86.6 | 83.5 |
+  | great-wave, sequential | 40.0 | 39.8 | 88.0 | 89.4 | 59.7 | 60.3 |
+
+  `corner` is always inlined, so each loader has its own six copies: the module of one function around the decoder
+  that the comparison measures, for `wasm32-unknown-unknown`, grows from 89.9 KB to 105.4. Sharing the transform
+  behind an uninlined function cut that to 97.4 KB but was about 1% slower on progressive files and 1.5–3% on the
+  sequential one, so it was not kept. Against `f16f69b`, before today's three changes, in one run: progressive files
+  take 7–17% less time in Wasm and 7–16% less natively, sequential ones 14–15% less in Wasm and 2–4% less
+  natively, so the changelog folds them into one line. Checks on `a1f520a` plus the change, before committing:
+  `cargo build --release`, `cargo test --release` (86 passed), `cargo test --profile checked` natively and for
+  `wasm32-wasip2` under Wasmtime 51.0.2 (86 passed each), `cargo clippy --all-targets -- -D warnings` natively and
+  for `wasm32-wasip2`, `cargo fmt --check`, and in `fuzz/` `cargo fmt --check`, `cargo test` (3 passed) and `cargo
+  clippy --all-targets -- -D warnings`, all clean. The three fuzz targets, with debug assertions on, two workers for
+  three minutes each from the long run's corpus and seeds: `open_decode` 1,336,531 runs, `agree` 702,448,
+  `agree_made` 202,646; nothing found.
 - **The inverse DCT's range checks made where their values are made.** Found 2026-12-21 while looking for why
   plain Wasm is slower than plain C: `idct::corner` read a block's coefficients and the first pass's results a second
   time to check them against ±16,383, loops that native builds turn into vector code and Wasm runs one value at a
