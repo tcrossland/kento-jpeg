@@ -5,7 +5,7 @@ and no `unsafe`. It decodes a file to exactly the 8-bit RGB pixels libjpeg-turbo
 platform, or refuses it with a reason.
 
 It reads baseline, extended sequential and progressive files: grey, YCbCr, RGB, CMYK and YCCK, with chroma at
-4:4:4, 4:2:2, 4:2:0 or 4:4:0. Its limits are not hardened and its speed not tuned yet.
+4:4:4, 4:2:2, 4:2:0 or 4:4:0. Its speed is not tuned yet.
 [`docs/brief.md`](docs/brief.md) says what it reads, what it refuses and why it exists, and
 [`docs/plans/decoder.md`](docs/plans/decoder.md) is the plan. The test corpus and the hash each of its files
 must decode to are in [`tests/corpus/`](tests/corpus/README.md).
