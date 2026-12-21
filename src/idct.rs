@@ -5,14 +5,11 @@
 //! libjpeg-turbo's C and vector transforms agree, it returns a `Fault` in place of samples. docs/architecture.md
 //! says where those ranges come from.
 //!
-//! Each pass transforms eight lines at once, one step for all of them before the next, with a line's values one
-//! to a row of the array. A compiler can put a row in a vector register that way. It also leaves no use for
-//! libjpeg-turbo's shortcut for a column of zero AC coefficients, which gives the same result.
-
-#![expect(
-    clippy::needless_range_loop,
-    reason = "indexed loops over whole arrays are what compilers turn into vector code here"
-)]
+//! The first pass transforms the block's columns together, one step for all of them before the next, with a
+//! row of the block one to a row of the array: a compiler can put a row in a vector register that way. The second
+//! takes the rows one at a time. Neither transforms more than the corner of the block that holds coefficients:
+//! the rest are 0, and leaving a 0 out of a sum or a product changes nothing, as with libjpeg-turbo's shortcut
+//! for a column of zero AC coefficients.
 
 use crate::error::Fault;
 
@@ -42,73 +39,138 @@ const MOST: i32 = 16_383;
 /// Eight lines of eight values: value `k` of line `n` is at `[k][n]`.
 type Lines = [[i32; 8]; 8];
 
-/// The samples of a block, row by row, from its coefficients and its channel's quantisation table, both in rows
-/// from the lowest frequency.
-pub(crate) fn samples(coefficients: &[i16; 64], quant: &[u16; 64]) -> Result<[u8; 64], Fault> {
-    // the lines are the block's columns, so a row of the block is a row here
-    let mut lines: Lines = [[0; 8]; 8];
-    for row in 0..8 {
+/// A block's coefficients times the steps of its channel's quantisation table, place by place: at most
+/// 32,768 × 65,535 either side of 0, which 32 bits hold.
+pub(crate) fn dequantised(coefficients: &[i16; 64], quant: &[u16; 64]) -> [i32; 64] {
+    let mut whole = [0; 64];
+    for place in 0..64 {
+        whole[place] = i32::from(coefficients[place]) * i32::from(quant[place]);
+    }
+    whole
+}
+
+/// Writes the samples of a block from its dequantised coefficients, in rows from the lowest frequency. Row `n`
+/// of the block goes to the eight bytes of `into` from `n * stride`. `extent` is how many rows and columns from
+/// the first hold every coefficient that isn't 0, or more: what `extent` gives, or what the decoder kept.
+pub(crate) fn samples(
+    coefficients: &[i32; 64],
+    extent: (usize, usize),
+    into: &mut [u8],
+    stride: usize,
+) -> Result<(), Fault> {
+    // The transform of the corner that holds every coefficient but the zeros is the transform of the block: what
+    // it leaves out are sums and products of 0. Most blocks of most pictures fit a small corner.
+    match extent {
+        (..=1, ..=1) => corner::<1, 1>(coefficients, into, stride),
+        (..=2, ..=2) => corner::<2, 2>(coefficients, into, stride),
+        (..=4, ..=4) => corner::<4, 4>(coefficients, into, stride),
+        (_, ..=4) => corner::<8, 4>(coefficients, into, stride),
+        (..=4, _) => corner::<4, 8>(coefficients, into, stride),
+        _ => corner::<8, 8>(coefficients, into, stride),
+    }
+}
+
+/// How many rows and how many columns from the lowest frequency hold every coefficient that isn't 0.
+#[inline(always)]
+pub(crate) fn extent(coefficients: &[i32; 64]) -> (usize, usize) {
+    let mut columns = [0i32; 8];
+    let mut rows = 0;
+    for (index, row) in coefficients.as_chunks::<8>().0.iter().enumerate() {
+        let mut any = 0;
         for column in 0..8 {
-            let place = row * 8 + column;
-            // at most 32,768 × 65,535, which 32 bits hold
-            lines[row][column] = i32::from(coefficients[place]) * i32::from(quant[place]);
+            columns[column] |= row[column];
+            any |= row[column];
+        }
+        if any != 0 {
+            rows = index + 1;
         }
     }
-    if !within(&lines, -MOST, MOST) {
+    let last = columns.iter().rposition(|&column| column != 0);
+    (rows, last.map_or(0, |last| last + 1))
+}
+
+/// The samples of a block whose coefficients past the first `ROWS` rows and `COLUMNS` columns are all 0.
+fn corner<const ROWS: usize, const COLUMNS: usize>(
+    coefficients: &[i32; 64],
+    into: &mut [u8],
+    stride: usize,
+) -> Result<(), Fault> {
+    // the lines are the block's columns, so a row of the block is a row here
+    let mut lines: Lines = [[0; 8]; 8];
+    for row in 0..ROWS {
+        for column in 0..COLUMNS {
+            lines[row][column] = coefficients[row * 8 + column];
+        }
+    }
+    if !within::<ROWS, COLUMNS>(&lines, -MOST, MOST) {
         return Err(Fault::Coefficient);
     }
 
     let mut done: Lines = [[0; 8]; 8];
-    pass(&lines, &mut done, CONST_BITS - PASS1_BITS);
-    if !within(&done, -MOST, MOST) {
+    pass::<ROWS, COLUMNS>(&lines, &mut done, CONST_BITS - PASS1_BITS);
+    if !within::<8, COLUMNS>(&done, -MOST, MOST) {
         return Err(Fault::FirstPass);
     }
 
-    // and now they are its rows. The first pass left its results 8 times too large, beside PASS1_BITS
+    // Its rows next, one at a time, each already together in `done`. The first pass left its results 8 times too
+    // large, beside PASS1_BITS.
+    let mut furthest = 0;
     for row in 0..8 {
-        for column in 0..8 {
-            lines[column][row] = done[row][column];
+        let value = |k: usize| if k < COLUMNS { done[row][k] } else { 0 };
+        let sums = transform([
+            value(0),
+            value(1),
+            value(2),
+            value(3),
+            value(4),
+            value(5),
+            value(6),
+            value(7),
+        ]);
+        let mut samples = [0; 8];
+        for k in 0..8 {
+            let sample = descale(sums[k], CONST_BITS + PASS1_BITS + 3);
+            furthest = furthest.max(sample.wrapping_add(512) as u32);
+            samples[k] = (sample + 128).clamp(0, 255) as u8;
         }
+        into[row * stride..][..8].copy_from_slice(&samples);
     }
-    pass(&lines, &mut done, CONST_BITS + PASS1_BITS + 3);
-    if !within(&done, -512, 511) {
+    if furthest > 1023 {
         return Err(Fault::Sample);
     }
-    let mut samples = [0; 64];
-    for row in 0..8 {
-        for column in 0..8 {
-            samples[row * 8 + column] = (done[column][row] + 128).clamp(0, 255) as u8;
-        }
-    }
-    Ok(samples)
+    Ok(())
 }
 
-/// Whether every value is from `least` to `most`. It looks at them all, with no early way out, so that a compiler
-/// can look at several at once.
+/// Whether each of the first `VALUES` values of the first `COUNT` lines is from `least` to `most`.
 #[inline(always)]
-fn within(lines: &Lines, least: i32, most: i32) -> bool {
-    let mut inside = true;
-    for row in lines {
-        for &value in row {
-            inside &= value >= least && value <= most;
+fn within<const VALUES: usize, const COUNT: usize>(lines: &Lines, least: i32, most: i32) -> bool {
+    // No early return: a loop that always runs to its end is one a compiler can turn into vector code. A value
+    // is in range if, taken from `least` on, it is no more than the range is long; one below wraps to a large one.
+    let mut furthest = 0;
+    for row in &lines[..VALUES] {
+        for &value in &row[..COUNT] {
+            furthest = furthest.max(value.wrapping_sub(least) as u32);
         }
     }
-    inside
+    furthest <= (most - least) as u32
 }
 
-/// One pass: each line's 8-point inverse DCT, rounded to drop `bits` bits after the binary point, into `output`.
+/// One pass over the first `COUNT` lines, whose values past the first `VALUES` are 0: each transformed and
+/// rounded to `bits` fewer bits.
 #[inline(always)]
-fn pass(input: &Lines, output: &mut Lines, bits: u32) {
-    for line in 0..8 {
+fn pass<const VALUES: usize, const COUNT: usize>(input: &Lines, output: &mut Lines, bits: u32) {
+    for line in 0..COUNT {
+        // a 0 the compiler knows of, so that it drops the sums and products that hold nothing else
+        let value = |k: usize| if k < VALUES { input[k][line] } else { 0 };
         let sums = transform([
-            input[0][line],
-            input[1][line],
-            input[2][line],
-            input[3][line],
-            input[4][line],
-            input[5][line],
-            input[6][line],
-            input[7][line],
+            value(0),
+            value(1),
+            value(2),
+            value(3),
+            value(4),
+            value(5),
+            value(6),
+            value(7),
         ]);
         for k in 0..8 {
             output[k][line] = descale(sums[k], bits);
@@ -165,6 +227,14 @@ mod tests {
     use super::*;
 
     const ONES: [u16; 64] = [1; 64];
+
+    /// The samples of a block, row by row, from its coefficients and a quantisation table.
+    fn samples(coefficients: &[i16; 64], quant: &[u16; 64]) -> Result<[u8; 64], Fault> {
+        let mut samples = [0; 64];
+        let whole = dequantised(coefficients, quant);
+        super::samples(&whole, extent(&whole), &mut samples, 8)?;
+        Ok(samples)
+    }
 
     /// A block with these coefficients, given by row and column.
     fn block(values: &[(usize, usize, i16)]) -> [i16; 64] {
@@ -263,6 +333,76 @@ mod tests {
         assert_eq!(of(i16::MIN, 0), Ok([128; 64]));
     }
 
+    /// Blocks of made-up coefficients, none past the first `rows` rows and `columns` columns, each fuller and
+    /// larger than the one before: the last few are refused.
+    fn blocks(rows: usize, columns: usize) -> impl Iterator<Item = [i32; 64]> {
+        let mut state = (rows * 8 + columns) as u32;
+        (0..400).map(move |round| {
+            std::array::from_fn(|place| {
+                state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let (chance, size) = (
+                    (state >> 8) as i32 % 400,
+                    (state >> 20) as i32 % (2 + 12 * round),
+                );
+                let inside = place / 8 < rows && place % 8 < columns;
+                if inside && chance <= round {
+                    4 * (size - round * 6)
+                } else {
+                    0
+                }
+            })
+        })
+    }
+
+    #[test]
+    fn a_corner_gives_what_the_whole_transform_gives() {
+        fn agrees<const ROWS: usize, const COLUMNS: usize>() -> usize {
+            let (mut whole, mut corner) = ([0; 64], [0; 64]);
+            let mut refused = 0;
+            for block in blocks(ROWS, COLUMNS) {
+                let expected = super::corner::<8, 8>(&block, &mut whole, 8);
+                assert_eq!(
+                    super::corner::<ROWS, COLUMNS>(&block, &mut corner, 8),
+                    expected
+                );
+                assert!(expected.is_err() || whole == corner);
+                refused += usize::from(expected.is_err());
+                // and the corner chosen for the block is one that holds it
+                let chosen = super::samples(&block, extent(&block), &mut corner, 8);
+                assert!(chosen == expected && (expected.is_err() || whole == corner));
+            }
+            refused
+        }
+        let refused = [
+            agrees::<1, 1>(),
+            agrees::<2, 2>(),
+            agrees::<4, 4>(),
+            agrees::<8, 4>(),
+            agrees::<4, 8>(),
+            agrees::<3, 7>(),
+        ];
+        // both kinds of block were tried at each size
+        assert!(
+            refused.iter().all(|&count| count > 0 && count < 400),
+            "{refused:?}"
+        );
+    }
+
+    #[test]
+    fn the_extent_is_the_corner_that_holds_every_coefficient() {
+        let of = |places: &[usize]| {
+            let mut block = [0; 64];
+            places.iter().for_each(|&place| block[place] = -1);
+            extent(&block)
+        };
+        assert_eq!(of(&[]), (0, 0));
+        assert_eq!(of(&[0]), (1, 1));
+        assert_eq!(of(&[7]), (1, 8));
+        assert_eq!(of(&[56]), (8, 1));
+        assert_eq!(of(&[2, 24]), (4, 3));
+        assert_eq!(of(&[63]), (8, 8));
+    }
+
     #[test]
     fn no_sum_passes_32_bits_with_every_input_at_its_bound() {
         // every sum is linear in the inputs, so each is at its largest with every input at one bound or the
@@ -338,7 +478,7 @@ mod tests {
             });
             for bits in [CONST_BITS - PASS1_BITS, CONST_BITS + PASS1_BITS + 3] {
                 let (mut shared, mut matrix) = ([[0; 8]; 8], [[0; 8]; 8]);
-                pass(&input, &mut shared, bits);
+                pass::<8, 8>(&input, &mut shared, bits);
                 matrix_pass(&input, &mut matrix, bits);
                 assert_eq!(shared, matrix);
             }
