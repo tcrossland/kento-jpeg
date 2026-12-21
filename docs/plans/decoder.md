@@ -71,7 +71,7 @@ measured runs.
       from the brief's requirements.
 - [x] Read libjpeg-turbo's `LICENSE.md` and zune-jpeg's licence files; write the notices the crate must carry.
 - [x] Build the corpus and `expected.sha256`. Confirm from `djpeg`'s output, not from memory, which layouts get
-      smooth upsampling. What it does at a picture's edges is left to Stage 3 (Deviations).
+      smooth upsampling. What it does at a picture's edges is left to Stage 3 (Deviations, and Upsampling in docs/architecture.md).
 - [x] Confirm zune-jpeg 0.5.17, vector code off, gives every corpus hash. Where it doesn't, the committed hash
       wins and the file is listed as one the second oracle can't check.
 - [ ] Time decoding inside a kento trace on the bench's originals: decode's share of the run, and zune-jpeg's
@@ -369,6 +369,11 @@ Stage 5's `agree` target must leave such files out.
 
 ## Deviations
 
+- **Stage 3, pre-merge review.** `3e8f76f..4030dda`, thorough. `/code-review` at high found nothing it graded
+  important. The reviewer (Sonnet) found no Critical finding and no Warning, and made three Suggestions. 832 more
+  `cjpeg` files and the 1,826 damaged corpus files that decoded and have a reference all matched `djpeg`, and none
+  of 3,877 damaged files panicked. Two Suggestions, of wording, are taken. Left for Stage 6: `pixels` allocates its
+  two chroma rows once for each row of units.
 - **Stage 3, checks run.** On `34edce8`, macOS aarch64: `cargo build --release`, `cargo test`, `cargo test --profile
   checked` and `cargo test --target wasm32-wasip2 --profile checked` under Wasmtime (74 passed each), `cargo clippy
   --all-targets -- -D warnings` natively and for `wasm32-wasip2`, the same for `fuzz/`, `cargo fmt --check` and

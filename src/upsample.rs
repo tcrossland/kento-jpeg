@@ -23,8 +23,8 @@ pub(crate) fn covered(layout: Layout, (width, height): (usize, usize)) -> (usize
 }
 
 /// How many rows of the picture can be made once the first `held` rows of a full-size channel are read, and the
-/// rows of the others stored beside them. The last two rows over a channel of half the height wait for the
-/// sample below them, but for the picture's own last.
+/// rows of the others stored beside them. Over a channel of half the height the last two rows wait for the
+/// samples below them, except at the picture's end, which has none below.
 pub(crate) fn ready(layout: Layout, held: usize, height: usize) -> usize {
     match layout {
         _ if held >= height => height,
