@@ -17,11 +17,11 @@ two on any files.
 
 ## Use
 
-The crate is not on crates.io yet, so depend on the repository. It needs Rust 1.100 or later.
+It needs Rust 1.100 or later.
 
 ```toml
 [dependencies]
-kento-jpeg = { git = "https://github.com/tcrossland/kento-jpeg" }
+kento-jpeg = "0.1.0"
 ```
 
 `open` reads the headers and checks the picture's size against the caller's limits, and `decode` gives the
