@@ -42,10 +42,10 @@ the whole document into every turn).
   explicit inputs; state stays in a local loop inside a function that is pure at its boundary.
 - Commit style: Conventional Commits, imperative mood, one concern per commit.
 - Changelog: Keep a Changelog with SemVer and ISO dates, `CHANGELOG.md` at the root.
-- Layout: `src/lib.rs` holds the limits, the errors and the two entry points, and a module does each step:
-  `header`, `bits`, `huffman`, `scan`, `idct`, `upsample`, `colour`. `tests/corpus/` holds the files that must
-  decode, with their expected hashes and a README giving each file's source and the command that made it;
-  `tests/refused/` the files that must be refused. `examples/` holds the timing programs, and `fuzz/` is a
+- Layout: `src/lib.rs` holds the limits and the two entry points, `src/error.rs` the errors, and a module does
+  each step: `header`, `bits`, `huffman`, `scan`, `idct`, `upsample`, `colour`. `tests/corpus/` holds the files
+  that must decode, with their expected hashes and a README giving each file's source and the command that made
+  it; `tests/refused/` the files that must be refused. `examples/` holds the timing programs, and `fuzz/` is a
   workspace of its own.
 
 ## Active plan

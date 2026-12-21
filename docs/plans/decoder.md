@@ -3,7 +3,7 @@
 2026-12-21. The brief is [../brief.md](../brief.md): what the crate is, the reference pixels, what is read and
 refused, and the requirements. This plan is how it gets built.
 
-**Current stage:** 1, built and reviewed, not merged. Stage 0
+**Current stage:** 2, not started. Stage 1 is done and merged. Stage 0
 is done but for the x86_64 timings, owed before Stage 6 is judged.
 
 ## Shape
@@ -349,7 +349,8 @@ refusal files, with no panic; and 25.7 million in 61 s on `260969d`, after the r
   graded important. The reviewer (Sonnet, 3 min 18 s, 87,000 tokens) found no Critical finding, three Warnings
   and four Suggestions. Fixed since: the brief's and architecture's account of what `djpeg` does with each
   marker, the restart marker missing from that list, and a unit test that needed the corpus in the published
-  crate. Left: the Layout line in `CLAUDE.md`, and the wording of the DAC and DNL refusals.
+  crate. Left: the wording of the DAC and DNL refusals. The Layout line in `CLAUDE.md`, left by both runs, was
+  corrected afterwards.
 - **Stage 1, the memory figure is not public.** `Header::memory` is internal until kento's integration says
   whether a caller needs it.
 - **Stage 1, checks run.** On `3614483`, macOS aarch64: `cargo build --release`, `cargo test` (31 passed),
@@ -362,8 +363,7 @@ refusal files, with no panic; and 25.7 million in 61 s on `260969d`, after the r
   important. The reviewer (Sonnet, 6 min 25 s, 136,000 tokens) found no Critical finding, eight Warnings and
   eight Suggestions. Fixed in `3614483`: the memory of a sequential file in several scans, an undefined
   quantisation table, the TEM marker, `TooLarge`'s byte, the `# Errors` section, the rows' bound, the brief's
-  list of refusals, and five of the Suggestions. Left: the Layout line in `CLAUDE.md`, which still places the
-  errors in `src/lib.rs`, and a sweep of every spectral field through `scan` and `Progress`, which the fuzz
+  list of refusals, and five of the Suggestions. Left: a sweep of every spectral field through `scan` and `Progress`, which the fuzz
   target covers in Stage 2.
 - **Stage 0, the reference command.** The hashes are of `djpeg -rgb -ppm`, not `djpeg` with no options: `-rgb`
   makes a grey file's output three channels, which the decoder's output always is, and changes nothing else.
