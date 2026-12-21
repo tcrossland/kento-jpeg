@@ -530,13 +530,13 @@ Rust's default `x86-64` (run 50891357020).
 | mona-lisa, made progressive | 5.4 | 98.3 | 120.5 | 0.80 / 0.81 | 0.86 / 0.87 |
 | glittering-sea, made progressive | 55.6 | 1286.6 | 1415.7 | 0.91 / 0.90 | 0.98 / 0.99 |
 
-At `x86-64-v2` every file is inside the target, the worst at 1.10. At `x86-64` thirteen of the sixteen
-sequential files miss it, by up to 1.41. Built for `x86-64`, the inverse DCT does its 32-bit multiplies with SSE2's
-`pmuludq`, two multiplies and the shuffles between them for four lanes, 130 in all, and is 3,121 instructions long;
-for `x86-64-v2` it uses SSE4.1's `pmulld`, 78 in all, and is 1,693. `x86-64-v3` (run 50894029380) was no faster
-than `x86-64-v2`, its ratios 0.78 to 1.10. A fourth run at `x86-64` landed on an AMD EPYC 9V74 and gave 1.05 to
-1.32 on the sequential files, so the shortfall isn't one CPU's. The two passes of a run agree within 0.02 but on
-the sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06 to 1.07.
+At `x86-64-v2` every file is inside the target, the worst at 1.10. At `x86-64` thirteen of the sixteen sequential files
+miss it, by up to 1.41. As rustc 1.100.0's `--emit asm` shows, built for `x86-64` the inverse DCT does its 32-bit
+multiplies with SSE2's `pmuludq`, two multiplies and the shuffles between them for four lanes, 130 in all, and is 3,121
+instructions long; for `x86-64-v2` it uses SSE4.1's `pmulld`, 78 in all, and is 1,693. `x86-64-v3` (run 50894029380) was
+no faster than `x86-64-v2`, its ratios 0.78 to 1.10. A fourth run at `x86-64` landed on an AMD EPYC 9V74 and gave 1.05
+to 1.32 on the sequential files, so the shortfall isn't one CPU's. The two passes of a run agree within 0.02 but on the
+sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06 to 1.07.
 
 ## Deviations
 
@@ -547,6 +547,11 @@ the sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 
   level. The Time workflow builds for it unless given other `rustflags`, and its `perf` step is gone: on the runner
   it gave addresses with no names. The 16-bit inverse DCT that `pmaddwd` would suit stays untried; it would serve
   callers who keep Rust's default.
+- **Stage 6 on x86_64, review.** Light, on `159bf0f..e11beaf`. The reviewer (Sonnet, 22 s, 28,000 tokens) found no
+  Critical finding and one Warning: the docs equated `x86-64-v2` with SSE4.1, though it also needs SSE4.2, POPCNT and
+  more, so a Penryn, which has SSE4.1, would fault too. Fixed in the README, brief and changelog. Of its Suggestions,
+  two are taken: the README's figures say they are a GitHub runner's, and the plan says the instruction counts are
+  from `--emit asm`.
 - **The Time workflow.** For Stage 6's owed x86_64 figure. `examples/time_files.py` takes the originals through kento's
   `bench/originals.py` at a pinned commit, which checks each file's SHA-256. Where a museum serves another file of the
   same picture, it rebuilds the recorded one with `jpegtran` if it can, and marks the row if not: the Met's great-wave

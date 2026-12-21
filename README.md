@@ -12,8 +12,8 @@ It is stricter than libjpeg-turbo. A file that breaks the format's rules is refu
 says nothing and decodes it, and no pixels are recovered from a damaged file.
 
 On an Apple M2 it takes 0.87 to 1.12 times as long as zune-jpeg 0.5.17 with its vector code off, and 0.72 to
-1.11 times in Wasm. On x86_64 built for `x86-64-v2` it takes 0.80 to 1.10 times as long; at Rust's default
-`x86-64` it takes up to 1.41 times (see [On x86_64](#on-x86_64)). `cargo run --release --example time --
+1.11 times in Wasm. On a GitHub runner's x86_64, built for `x86-64-v2`, it takes 0.80 to 1.10 times as long; at
+Rust's default `x86-64` it takes up to 1.41 times (see [On x86_64](#on-x86_64)). `cargo run --release --example time --
 <file.jpg>...` times the two on any files.
 
 ## Use
@@ -49,10 +49,11 @@ it is damaged: a Huffman table has more codes than its lengths have room for (by
 
 ### On x86_64
 
-Build for `x86-64-v2` or later. Rust's default `x86-64` allows SSE2 alone, which has no instruction to multiply
-four 32-bit integers at once, and the inverse DCT is made of such multiplies; `x86-64-v2` adds SSE4.1, which has
-one. On a GitHub runner's AMD EPYC 7763 that took the slowest sequential files from 1.41 times zune-jpeg's time to
-1.10. The pixels are the same at every level. In the program that depends on kento-jpeg:
+Build for `x86-64-v2` or later. Rust's default `x86-64` allows SSE2 alone, which has no instruction to multiply four
+32-bit integers at once, and the inverse DCT is made of such multiplies. `x86-64-v2` adds SSE3, SSSE3, SSE4.1,
+SSE4.2, POPCNT and CMPXCHG16B, and SSE4.1's `pmulld` is the multiply. On a GitHub runner's AMD EPYC 7763 that took
+the slowest sequential files from 1.41 times zune-jpeg's time to 1.10. The pixels are the same at every level. In
+the program that depends on kento-jpeg:
 
 ```toml
 # .cargo/config.toml: every x86_64 target, and nothing else
@@ -60,8 +61,8 @@ one. On a GitHub runner's AMD EPYC 7763 that took the slowest sequential files f
 rustflags = ["-C", "target-cpu=x86-64-v2"]
 ```
 
-A program built so stops with an illegal-instruction error on a CPU without SSE4.1: Intel's before Nehalem (2008)
-and AMD's before Bulldozer (2011).
+A program built so stops with an illegal-instruction error on a CPU below `x86-64-v2`: Intel's before Nehalem
+(2008) and AMD's before Bulldozer (2011).
 
 ## More
 
