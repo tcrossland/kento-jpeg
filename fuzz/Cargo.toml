@@ -1,0 +1,26 @@
+# kento-jpeg's fuzz targets, built by cargo-fuzz on a nightly compiler: `cargo +nightly fuzz run <target>` from
+# the repository's root. A crate of its own, so libfuzzer-sys stays out of kento-jpeg's dependencies.
+[package]
+name = "kento-jpeg-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+kento-jpeg = { path = ".." }
+libfuzzer-sys = "0.4"
+
+# its own workspace, not kento-jpeg's
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "open_decode"
+path = "fuzz_targets/open_decode.rs"
+test = false
+doc = false
+bench = false
