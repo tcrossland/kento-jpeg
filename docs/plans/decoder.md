@@ -3,7 +3,7 @@
 2026-12-21. The brief is [../brief.md](../brief.md): what the crate is, the reference pixels, what is read and
 refused, and the requirements. This plan is how it gets built.
 
-**Current stage:** 1, built, waiting on the pre-merge review and the user's answer on progressive memory. Stage 0
+**Current stage:** 1, built, waiting on the pre-merge review. Stage 0
 is done but for the x86_64 timings, owed before Stage 6 is judged.
 
 ## Shape
@@ -93,7 +93,7 @@ scaffolding alone would suit Sonnet 5.5.
       component ids), as libjpeg-turbo decides it.
 - [x] `Limits`, the scan limit, and the memory a picture needs worked out from the frame, with the bound for a
       progressive file derived and written into the docs.
-- [ ] Decide whether progressive files get a lower pixel limit: the user's, with Stage 1's results below.
+- [x] Decide whether progressive files get a lower pixel limit: one limit for all files (decision 6).
 - [x] `open` and the `open_decode` fuzz target, which at this stage only parses.
 
 **Model:** Opus 5.5. The design is settled, but a parser of untrusted bytes has many places to get subtly wrong.
@@ -190,8 +190,8 @@ Settled by the user on 2026-12-21, and written into the brief.
    (Stage 0's results), so reading them would take a second upsampling path.
 4. **CMYK and YCCK** are read, with zune-jpeg 0.5.17's arithmetic, since libjpeg-turbo gives no RGB for them.
 5. **The scan limit** is 100.
-6. **Progressive memory** is Stage 1's to derive: whether kento's 150-megapixel limit holds for progressive
-   files or they get a lower one. The answer comes back to the user before Stage 1 closes.
+6. **Progressive memory:** one pixel limit for all files, settled by the user on 2026-12-21 with Stage 1's
+   results. A progressive file takes no more memory than kento 0.7.0 takes for it today.
 7. **kento's pin** stays at zune-jpeg 0.5.15 until Stage 7, so its traces change once, at the swap.
 8. **A four-channel file** is read only where K is stored at luma's resolution, as in `ycck.jpg` and
    `ycck-420.jpg`. One whose K is stored smaller is refused.

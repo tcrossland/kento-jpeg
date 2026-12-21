@@ -81,7 +81,7 @@ effect, cut short.
   150-megapixel picture can be about 150 bytes long and still visit every block.
 - Memory is a stated function of the header. A baseline file is decoded a row of blocks at a time. A progressive
   file must hold its coefficients, two bytes a sample: 900 MB for 150 megapixels at 4:4:4, beside the 450 MB of
-  output. Whether kento's limits allow that, or progressive files get a lower one, is for Stage 1 to settle.
+  output. The caller's one pixel limit covers both kinds: kento takes as much for a progressive file today.
 - Every refusal says what was wrong in plain words, and where in the file.
 
 **Performant.**
