@@ -22,3 +22,6 @@ Checked 2026-12-21 on the maintainer's macOS machine.
 - A byte-insertion loop over every marker code into a corpus file, run through `djpeg` and compared to the base
   output, settles which markers the reference skips, warns on or refuses (2026-12-21). `djpeg` exit 0 with empty
   stderr means silent; a 1.5M-input mutation loop over `open` in a scratch crate runs in about a minute.
+- The shell is zsh: an unquoted `$args` holding several flags is not split, so a `cjpeg $args` loop fails every
+  time without saying so. Run loops with `bash script.sh`. `cjpeg -scans f.txt` makes split sequential files;
+  `-sample 2x2,2x2,2x2` is refused (12 blocks a unit, over ten).

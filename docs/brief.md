@@ -72,6 +72,12 @@ warns on bytes between segments and on a sequential file's scan whose header doe
 coefficient whole. It skips, without a word, a TEM marker or a restart marker before the first scan, and a
 segment of arithmetic-coding conditioning in a Huffman file.
 
+The same holds inside a scan and after it. Refused here, and decoded by libjpeg-turbo with a warning or in
+silence: data that ends before the scan's last block or goes on after it, a code its Huffman table doesn't have
+or that means nothing in a sequential file, coefficients past a block's 64th, a restart marker missing or out of
+order, a restart marker after a scan's last block, a DNL segment after a scan, a scan whose Huffman table the
+file never defines, and a file that ends before every channel has its scan. So is a DC coefficient past 16 bits.
+
 ## Requirements
 
 **Reproducible.**
@@ -93,8 +99,8 @@ segment of arithmetic-coding conditioning in a Huffman file.
   150-megapixel picture can be about 150 bytes long and still visit every block.
 - Memory is a stated function of the header. A baseline file with all its channels in one scan is decoded a row
   of blocks at a time. A progressive file must hold its coefficients, two bytes a sample: 900 MB for 150
-  megapixels at 4:4:4, beside the 450 MB of output. So must a sequential file that spreads its channels over
-  several scans. The caller's one pixel limit covers every kind: kento takes as much for a progressive file
+  megapixels at 4:4:4, beside the 450 MB of output. A sequential file that spreads its channels over several
+  scans holds its samples, a byte each. The caller's one pixel limit covers every kind: kento takes as much for a progressive file
   today.
 - Every refusal says what was wrong in plain words, and where in the file.
 
@@ -117,8 +123,9 @@ file. Reading a file a piece at a time. PNG, which stays with the decoder kento 
 
 The crate's licence expression is `Apache-2.0 AND IJG`: its own code is Apache-2.0, as kento is, and what
 follows libjpeg-turbo's is under the IJG licence too. Decoding to libjpeg-turbo's exact pixels means repeating its fixed-point
-arithmetic (the IDCT's constants and rounding, the upsampling filters, the colour tables), so the code is written
-from the JPEG standard (ITU-T T.81) and libjpeg-turbo's documented algorithms, and the crate carries the notice
+arithmetic (the IDCT's constants and rounding, the upsampling filters, the colour tables). Those parts are
+translated from libjpeg-turbo's source, each named in `NOTICE` with its copyright holders, and the rest is
+written from the JPEG standard (ITU-T T.81). The crate carries the notice
 the IJG licence asks of software based on the IJG's: its `README.ijg`, unaltered, in `licences/`, and the
 sentence "This software is based in part on the work of the Independent JPEG Group" in `NOTICE` and the README.
 Both of libjpeg-turbo's licences, the IJG licence and a 3-clause BSD licence, are permissive (read from
