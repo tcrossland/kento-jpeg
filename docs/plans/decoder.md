@@ -3,7 +3,7 @@
 2026-12-21. The brief is [../brief.md](../brief.md): what the crate is, the reference pixels, what is read and
 refused, and the requirements. This plan is how it gets built.
 
-**Current stage:** 4, not started. Stages 1 to 3 are done and merged. Stage 0
+**Current stage:** 4, built and awaiting its merge. Stages 1 to 3 are done and merged. Stage 0
 is done but for the x86_64 timings, owed before Stage 6 is judged.
 
 ## Shape
@@ -145,12 +145,12 @@ pictures won't match.
 
 ### Stage 4: progressive
 
-- [ ] The coefficient store for a whole picture, allocated only after the memory check.
-- [ ] DC first and refinement scans; AC first scans with end-of-band runs; AC refinement scans, with their
+- [x] The coefficient store for a whole picture, allocated only after the memory check.
+- [x] DC first and refinement scans; AC first scans with end-of-band runs; AC refinement scans, with their
       correction bits and the zero-run counting that skips coefficients already nonzero.
-- [ ] End-of-band runs across restart intervals and at a scan's end; a run left over is an error.
-- [ ] The whole-file check that every coefficient of every component was finished, else the file is refused.
-- [ ] Every corpus file matches its hash, with scan scripts from `cjpeg`'s default, `jpegtran -scans` with a
+- [x] End-of-band runs across restart intervals and at a scan's end; a run left over is an error.
+- [x] The whole-file check that every coefficient of every component was finished, else the file is refused.
+- [x] Every corpus file matches its hash, with scan scripts from `cjpeg`'s default, `jpegtran -scans` with a
       hand-written script, and one scan per coefficient band.
 
 **Model:** Opus 5.5, moving to Fable 5.2 if AC refinement won't match after a first attempt. It is the part of
@@ -367,8 +367,41 @@ Stage 5's `agree` target must leave such files out.
 
 **Fuzzing.** `open_decode` ran 236,957 inputs in 46 s with no panic, on the source of `34edce8` but for comments.
 
+## Stage 4's results
+
+**What decodes.** Every file of the corpus, 104. The 21 progressive files it had matched their hashes at the first
+attempt.
+
+**Against `djpeg`.** 3,899 progressive pictures from `cjpeg` 3.2.2, each with a scan script of its own made at random
+(bands cut in up to 21, up to five later bits, DC and AC scans of the channels in any order, up to 100 scans), came
+out as `djpeg` gives them, with its vector code and without, with overflow checks on. They are 1 to 200 a side, grey,
+YCbCr and RGB, in six ways of writing the layouts, 40% of them with restarts. 308 four-channel files that `jpegtran`
+made progressive came out as zune-jpeg 0.5.17 gives them. Of 200 with other quantisation tables put after the first
+scan, 190 matched `djpeg`; the other ten are refused as out of range, and `djpeg`'s two paths differ on each.
+
+**A bug the corpus missed.** The random scripts found it: a progressive file whose first scan leaves a channel out
+panicked, since it was also taken for a sequential file in several scans. `420-dc-separate.jpg` holds it now.
+
+**Damaged files.** Of 3,500 of those pictures with one to four bytes changed, 3,331 are refused and the rest decode as
+the reference does. `open_decode` ran 284,255 inputs in 46 s on `c82f232`. No panic in either.
+
+**The second oracle** differs on the 546 pictures whose luma is four blocks tall in a unit, and on no other.
+
+**Timings**, as in Stage 3's results: large, progressive, 4:4:4, 76.1 ms against zune-jpeg's 72.1 (1.06); 4:2:0, 51.5
+against 52.0 (0.99). Both are inside Stage 6's target. Sequential files are as they were.
+
 ## Deviations
 
+- **Stage 4, checks run.** On `c82f232`, macOS aarch64: `cargo build --release`, `cargo test`, `cargo test --profile
+  checked` and `cargo test --target wasm32-wasip2 --profile checked` under Wasmtime (78 passed each), `cargo clippy
+  --all-targets -- -D warnings` natively and for `wasm32-wasip2`, the same for `fuzz/`, `cargo fmt --check` and
+  `cargo publish --dry-run`, all clean.
+- **Stage 4, stricter than `djpeg` inside a progressive scan.** Refused here: a run of blocks past the end of its scan
+  or restart interval, coefficients past the band, a new coefficient of more than one bit in a scan of later bits, and
+  a coefficient past 16 bits. The brief lists them.
+- **Stage 4, where a block out of range is placed.** A progressive file's blocks are transformed once every scan is
+  read, so the byte given is that of the last scan of the block's channel.
+- **Stage 4, `NOTICE`** lists the progressive passes, which follow libjpeg-turbo's `src/jdphuff.c`.
 - **Stage 3, pre-merge review.** `3e8f76f..4030dda`, thorough. `/code-review` at high found nothing it graded
   important. The reviewer (Sonnet) found no Critical finding and no Warning, and made three Suggestions. 832 more
   `cjpeg` files and the 1,826 damaged corpus files that decoded and have a reference all matched `djpeg`, and none
