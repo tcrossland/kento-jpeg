@@ -319,6 +319,23 @@ with restarts, in one scan or several. All match their hashes. `decode` refuses 
 to 64 coefficients up to 4,200 each, came out the same as `djpeg` 3.2.2's in all 7,680,000 bytes, with its
 vector code and without. The corpus keeps 256 blocks made the same way (`blocks.jpg`).
 
+**The IDCT's form.** Two forms of the 8-point transform were compared: libjpeg-turbo's, which shares products (12
+multiplications a line), and a plain 8 × 8 matrix (64), its entries the exact sums of the same rounded constants.
+Both give the same samples. Each was timed a line at a time and eight lines together. Whole decodes of
+`great-wave.jpg` made again at 4:4:4, 1200 × 806, in milliseconds, best of 60, on an Apple M2 and under Wasmtime
+51.0.2, whose build has no vector instructions:
+
+| Form | Quality 75 | Quality 95 | Wasm, 75 | Wasm, 95 |
+| --- | --- | --- | --- | --- |
+| Shared products, a line at a time | 6.9 | 8.4 | 14.9 | 16.9 |
+| Shared products, eight lines together | 5.8 | 7.1 | 15.9 | 17.8 |
+| Matrix, eight lines together | 7.8–8.1 | 9.3–9.5 | 24.4 | 26.3 |
+
+The layout is what lets the compiler use vector code, for either form, and the matrix then only has more to do.
+The crate keeps the shared products, eight lines together: 16% faster than a line at a time on the M2, and 5–7%
+slower in Wasm. The matrix stays in `src/idct.rs`'s tests, as a check on the other. x86_64 is not measured; its
+baseline vector instructions have no 32-bit multiply that keeps the low half, so Stage 6 should time both there.
+
 **Fuzzing.** `open_decode`, now decoding, ran 564,924 inputs in 61 s and then 534,788 in 51 s on an Apple M2, on
 the source of `6c999d4`, seeded with the corpus and the refusal files, with no panic. That is about a fortieth
 of Stage 1's rate, since an input that opens is now decoded.
@@ -330,6 +347,9 @@ of Stage 1's rate, since an input that opens is now decoded.
   (66 passed), `cargo clippy --all-targets -- -D warnings` natively and for `wasm32-wasip2`, the same for `fuzz/`,
   `cargo fmt --check` for both, and `cargo package`, all clean. Linux and x86_64 have not run: the repository has
   no remote, so no CI.
+- **Stage 2, no shortcut for a column of zero AC coefficients.** The plan asked for libjpeg-turbo's. It was
+  built, and dropped when the transform went to eight lines at a time, which leaves no column to skip. A test
+  holds the full transform to the shortcut's result for every DC value in range.
 - **Stage 2, the bounds.** The bound on a dequantised coefficient never decides alone: a block with one at 16,383
   passes the first pass's bound, so there is no corpus file just inside it. Nor does +16,383 after the first
   pass, which gives a sample of 512. The corpus holds a block at −16,383, one with a sample of 511 and one of

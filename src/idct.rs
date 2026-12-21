@@ -1,9 +1,18 @@
 //! A block of 64 coefficients to its 64 samples: libjpeg-turbo's accurate integer inverse DCT.
 //!
-//! This is `jpeg_idct_islow` of libjpeg-turbo 3.2.2's `src/jidctint.c`, in Rust, step for step: the same
-//! constants, the same two passes, columns and then rows, and the same rounding after each. It differs in one
-//! thing. Where a value leaves the range in which libjpeg-turbo's C and vector transforms agree, it returns a
-//! `Fault` in place of samples. docs/architecture.md says where those ranges come from.
+//! This is `jpeg_idct_islow` of libjpeg-turbo 3.2.2's `src/jidctint.c`, in Rust: the same constants, the same two
+//! passes, columns and then rows, and the same rounding after each. Where a value leaves the range in which
+//! libjpeg-turbo's C and vector transforms agree, it returns a `Fault` in place of samples. docs/architecture.md
+//! says where those ranges come from.
+//!
+//! Each pass transforms eight lines at once, one step for all of them before the next, with a line's values one
+//! to a row of the array. A compiler can put a row in a vector register that way. It also leaves no use for
+//! libjpeg-turbo's shortcut for a column of zero AC coefficients, which gives the same result.
+
+#![expect(
+    clippy::needless_range_loop,
+    reason = "indexed loops over whole arrays are what compilers turn into vector code here"
+)]
 
 use crate::error::Fault;
 
@@ -30,67 +39,91 @@ const FIX_3_072711026: i32 = 25172;
 /// keeps every sum here inside 32 bits.
 const MOST: i32 = 16_383;
 
+/// Eight lines of eight values: value `k` of line `n` is at `[k][n]`.
+type Lines = [[i32; 8]; 8];
+
 /// The samples of a block, row by row, from its coefficients and its channel's quantisation table, both in rows
 /// from the lowest frequency.
 pub(crate) fn samples(coefficients: &[i16; 64], quant: &[u16; 64]) -> Result<[u8; 64], Fault> {
-    let mut whole = [0i32; 64];
-    for ((value, &coefficient), &step) in whole.iter_mut().zip(coefficients).zip(quant) {
-        // at most 32,768 × 65,535, which 32 bits hold
-        *value = i32::from(coefficient) * i32::from(step);
+    // the lines are the block's columns, so a row of the block is a row here
+    let mut lines: Lines = [[0; 8]; 8];
+    for row in 0..8 {
+        for column in 0..8 {
+            let place = row * 8 + column;
+            // at most 32,768 × 65,535, which 32 bits hold
+            lines[row][column] = i32::from(coefficients[place]) * i32::from(quant[place]);
+        }
     }
-    if !within(&whole) {
+    if !within(&lines, -MOST, MOST) {
         return Err(Fault::Coefficient);
     }
 
-    let mut half = [0i32; 64];
-    for column in 0..8 {
-        let input: [i32; 8] = std::array::from_fn(|row| whole[row * 8 + column]);
-        let output = if input[1..] == [0; 7] {
-            // exact: the transform gives input[0] << CONST_BITS for each, and rounding changes nothing
-            [input[0] << PASS1_BITS; 8]
-        } else {
-            transform(input).map(|sum| descale(sum, CONST_BITS - PASS1_BITS))
-        };
-        for (row, value) in output.into_iter().enumerate() {
-            half[row * 8 + column] = value;
-        }
-    }
-    if !within(&half) {
+    let mut done: Lines = [[0; 8]; 8];
+    pass(&lines, &mut done, CONST_BITS - PASS1_BITS);
+    if !within(&done, -MOST, MOST) {
         return Err(Fault::FirstPass);
     }
 
-    let mut samples = [0u8; 64];
-    let mut in_range = true;
-    for (row, input) in samples
-        .as_chunks_mut::<8>()
-        .0
-        .iter_mut()
-        .zip(half.as_chunks::<8>().0)
-    {
-        // the first pass left its results 8 times too large, beside PASS1_BITS
-        let output = transform(*input).map(|sum| descale(sum, CONST_BITS + PASS1_BITS + 3));
-        in_range &= output.iter().all(|value| (-512..=511).contains(value));
-        *row = output.map(|value| (value + 128).clamp(0, 255) as u8);
+    // and now they are its rows. The first pass left its results 8 times too large, beside PASS1_BITS
+    for row in 0..8 {
+        for column in 0..8 {
+            lines[column][row] = done[row][column];
+        }
     }
-    if in_range {
-        Ok(samples)
-    } else {
-        Err(Fault::Sample)
+    pass(&lines, &mut done, CONST_BITS + PASS1_BITS + 3);
+    if !within(&done, -512, 511) {
+        return Err(Fault::Sample);
     }
+    let mut samples = [0; 64];
+    for row in 0..8 {
+        for column in 0..8 {
+            samples[row * 8 + column] = (done[column][row] + 128).clamp(0, 255) as u8;
+        }
+    }
+    Ok(samples)
 }
 
-/// Whether every value is at most `MOST` either side of 0.
-fn within(values: &[i32; 64]) -> bool {
-    values.iter().all(|value| (-MOST..=MOST).contains(value))
+/// Whether every value is from `least` to `most`. It looks at them all, with no early way out, so that a compiler
+/// can look at several at once.
+#[inline(always)]
+fn within(lines: &Lines, least: i32, most: i32) -> bool {
+    let mut inside = true;
+    for row in lines {
+        for &value in row {
+            inside &= value >= least && value <= most;
+        }
+    }
+    inside
+}
+
+/// One pass: each line's 8-point inverse DCT, rounded to drop `bits` bits after the binary point, into `output`.
+#[inline(always)]
+fn pass(input: &Lines, output: &mut Lines, bits: u32) {
+    for line in 0..8 {
+        let sums = transform([
+            input[0][line],
+            input[1][line],
+            input[2][line],
+            input[3][line],
+            input[4][line],
+            input[5][line],
+            input[6][line],
+            input[7][line],
+        ]);
+        for k in 0..8 {
+            output[k][line] = descale(sums[k], bits);
+        }
+    }
 }
 
 /// A sum with `bits` bits after its binary point, rounded to a whole number, halves up.
+#[inline(always)]
 fn descale(sum: i32, bits: u32) -> i32 {
     (sum + (1 << (bits - 1))) >> bits
 }
 
-/// One pass over one column or row: the 8-point inverse DCT, its results `CONST_BITS` bits above its inputs'
-/// scale and not yet rounded. Inputs up to `MOST` either side of 0 keep every sum in 32 bits.
+/// One line's 8-point inverse DCT, its results `CONST_BITS` bits above its inputs' scale and not yet rounded. Inputs up to `MOST` either side of 0 keep every sum in 32 bits.
+#[inline(always)]
 fn transform(input: [i32; 8]) -> [i32; 8] {
     // the even part
     let rotated = (input[2] + input[6]) * FIX_0_541196100;
@@ -247,13 +280,67 @@ mod tests {
     }
 
     #[test]
-    fn the_shortcut_for_a_column_of_dc_alone_is_exact() {
+    fn a_column_of_dc_alone_comes_out_as_libjpeg_turbos_shortcut_gives_it() {
         for dc in -4095..=4095 {
             let full = transform([dc, 0, 0, 0, 0, 0, 0, 0]);
             assert_eq!(
                 full.map(|sum| descale(sum, CONST_BITS - PASS1_BITS)),
                 [dc << PASS1_BITS; 8]
             );
+        }
+    }
+
+    /// The transform as a matrix, the plain form of what `transform` shares products to do: `MATRIX[k][n]` is what
+    /// one of input `k` adds to output `n`. Its entries are sums of the rounded constants, not cosines rounded
+    /// afresh, which would move pixels: -2259, 2260 and 2261 are all one cosine.
+    const MATRIX: [[i32; 8]; 8] = [
+        [8192, 8192, 8192, 8192, 8192, 8192, 8192, 8192],
+        [11363, 9633, 6437, 2260, -2260, -6437, -9633, -11363],
+        [10703, 4433, -4433, -10703, -10703, -4433, 4433, 10703],
+        [9633, -2259, -11362, -6436, 6436, 11362, 2259, -9633],
+        [8192, -8192, -8192, 8192, 8192, -8192, -8192, 8192],
+        [6437, -11362, 2261, 9633, -9633, -2261, 11362, -6437],
+        [4433, -10704, 10704, -4433, -4433, 10704, -10704, 4433],
+        [2260, -6436, 9633, -11363, 11363, -9633, 6436, -2260],
+    ];
+
+    /// `pass`, by the matrix.
+    #[inline(always)]
+    fn matrix_pass(input: &Lines, output: &mut Lines, bits: u32) {
+        for n in 0..8 {
+            let mut sums = [1 << (bits - 1); 8];
+            for k in 0..8 {
+                for line in 0..8 {
+                    sums[line] += MATRIX[k][n] * input[k][line];
+                }
+            }
+            for line in 0..8 {
+                output[n][line] = sums[line] >> bits;
+            }
+        }
+    }
+
+    #[test]
+    fn the_transform_is_its_matrix() {
+        // both are sums of products of the inputs, so agreeing on each input alone is agreeing on all
+        for (k, factors) in MATRIX.iter().enumerate() {
+            let one = std::array::from_fn(|place| i32::from(place == k));
+            assert_eq!(transform(one), *factors);
+        }
+        // and with the rounding, on every line of inputs at their bounds, eight at a time
+        for signs in (0..256usize).step_by(8) {
+            let input: Lines = std::array::from_fn(|k| {
+                std::array::from_fn(|line| match (signs + line) >> k & 1 {
+                    0 => MOST,
+                    _ => -MOST,
+                })
+            });
+            for bits in [CONST_BITS - PASS1_BITS, CONST_BITS + PASS1_BITS + 3] {
+                let (mut shared, mut matrix) = ([[0; 8]; 8], [[0; 8]; 8]);
+                pass(&input, &mut shared, bits);
+                matrix_pass(&input, &mut matrix, bits);
+                assert_eq!(shared, matrix);
+            }
         }
     }
 }

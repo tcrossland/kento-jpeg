@@ -166,7 +166,9 @@ result. The steps that decide a pixel's value follow libjpeg-turbo's fixed-point
 the reference pixels are its output:
 
 - **The IDCT** (`idct`): libjpeg-turbo's `jpeg_idct_islow`, step for step: the columns and then the rows, with
-  constants of 13 fractional bits, 2 kept between the passes, and halves rounded up after each. A block is refused, as damaged, if any of three values computed exactly leaves its range: a
+  constants of 13 fractional bits, 2 kept between the passes, and halves rounded up after each. Each pass does
+  its eight lines together, in loops a compiler can turn into vector code; the arithmetic is in integers, so
+  the result is the same whether it does or not. A block is refused, as damaged, if any of three values computed exactly leaves its range: a
   dequantised coefficient or a first-pass result past ±16,383, or a sample before the level shift outside −512
   to 511. Past the last, libjpeg-turbo has no one answer: `jpeg_idct_islow` in its `src/jidctint.c` looks the
   sample up through `RANGE_MASK`, 1023, in the table `prepare_range_limit_table` in `src/jdmaster.c` builds,
@@ -190,8 +192,8 @@ the reference pixels are its output:
   copied. CMYK and YCCK by zune-jpeg 0.5.17's arithmetic, which libjpeg-turbo has no equivalent of: *detail to
   come in Stage 3.*
 
-A shortcut, such as the IDCT's for a column with no AC coefficients, is used only where it gives the full
-computation's result exactly.
+A shortcut is used only where it gives the full computation's result exactly. libjpeg-turbo's for a column with no
+AC coefficients is one such, and `idct` has no use for it, since it does eight columns at once.
 
 ## Tests and CI
 
