@@ -18,10 +18,11 @@ pub enum Error {
     /// The file ends before the picture does, or doesn't end where the picture does. `at` is the byte offset of
     /// what the file ends inside, or the file's length.
     CutShort { why: String, at: usize },
-    /// The file breaks the format's rules. `at` is the byte offset of the segment that breaks them.
+    /// The file breaks the format's rules, or a block of it has samples past the range that has reference pixels.
+    /// `at` is the byte offset of the segment at fault or, in a scan's data, of the byte where the fault starts.
     Damaged { why: String, at: usize },
-    /// Decoding the file would take more work than is allowed, whatever its size. `at` is the byte offset of the
-    /// segment that passes the limit.
+    /// Decoding the file would take more work than is allowed whatever its size, or more memory than there is. `at`
+    /// is the byte offset of the segment that passes the limit.
     TooMuchWork { why: String, at: usize },
 }
 
@@ -79,5 +80,43 @@ pub(crate) fn too_much_work(why: impl Into<String>, at: usize) -> Error {
     Error::TooMuchWork {
         why: why.into(),
         at,
+    }
+}
+
+/// What can be wrong with a scan's data, before the byte it was found at is worked out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Fault {
+    /// The data stops, at a marker, before the scan's last block.
+    Ended,
+    /// The next bits are no code of the Huffman table in use.
+    NoCode,
+    /// An AC code with no value that is neither the end of a block nor a run of 16 zeros.
+    NoMeaning,
+    /// A block's coefficients run past the 64th.
+    PastLast,
+    /// The DC differences add up to more than 16 bits hold.
+    Dc,
+    /// A coefficient, dequantised, is past what `idct` takes.
+    Coefficient,
+    /// A block passes what `idct` takes between its two passes.
+    FirstPass,
+    /// A sample is outside the range `idct` gives.
+    Sample,
+}
+
+impl Fault {
+    pub(crate) fn why(self) -> &'static str {
+        match self {
+            Self::Ended => "a scan's data ends before its last block",
+            Self::NoCode => "a scan's data has a code its Huffman table doesn't",
+            Self::NoMeaning => "a scan's data has a code that means nothing in a sequential file",
+            Self::PastLast => "a block has coefficients past its 64th",
+            Self::Dc => "a block's DC coefficient is past 16 bits",
+            Self::Coefficient => "a block has a coefficient past ±16,383 once it is dequantised",
+            Self::FirstPass => {
+                "a block's values pass ±16,383 half way through its inverse transform"
+            }
+            Self::Sample => "a block has a sample outside −512 to 511 before it is clamped",
+        }
     }
 }

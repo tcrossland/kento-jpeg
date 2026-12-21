@@ -6,7 +6,8 @@ to. The hashes are the reference: a change that moves one is a bug in the decode
 ## The reference
 
 - **`expected.sha256`** is written by `expect.sh`: for each file, the SHA-256 of the PPM that `djpeg -rgb -ppm`
-  from libjpeg-turbo 3.2.2 writes. The script refuses to run with any other version. A test hashes a decoder's
+  from libjpeg-turbo 3.2.2 writes. The script refuses to run with any other version, and fails if `djpeg` warns of
+  a file or decodes it differently with its vector code off (`JSIMD_FORCENONE=1`). A test hashes a decoder's
   pixels the same way, under the same header (`P6`, the size, `255`).
 - **`expected-four.sha256`** is for `cmyk.jpg`, `ycck.jpg` and `ycck-420.jpg`, which `djpeg` gives no RGB for
   ("Unsupported color conversion request"). Theirs are the pixels zune-jpeg 0.5.17 gives with its vector code
@@ -83,6 +84,18 @@ It gives the same bytes each run. Each line of the script is a file and the swit
 
 Files that differ only in how the same coefficients are coded decode to the same pixels and share a hash: `420`
 and its nine variants with other tables, restarts and scans do.
+
+## The files make_blocks.rs makes
+
+`cargo run --example make_blocks` writes these, the same bytes each run, from coefficients chosen in
+`examples/make_blocks.rs`; no picture is in them. The files just past each bound are in `../refused/`.
+
+- **`block-half-minus-16383`, `block-sample-511`, `block-sample-minus-512`:** one grey block each, which just
+  meets a bound the inverse DCT is held to: −16,383 after its first pass, and a sample of 511 or −512 before the
+  level shift.
+- **`blocks`:** 256 grey blocks of 1 to 64 random coefficients, all in range.
+- **`444-dqt-between`:** 20 × 12, a scan a channel in the order 3, 1, 2, each channel dequantised by table 0, and a
+  new table 0 after each scan. Each channel keeps the table that was in force at its scan.
 
 ## The four-channel files
 

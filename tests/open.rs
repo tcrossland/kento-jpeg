@@ -1,11 +1,11 @@
 //! `open` on real files: every file of the corpus opens with its size, and every file of `tests/refused/` is
-//! refused with the message `expected.txt` holds for it.
+//! refused, by `open` or by decoding it, with the message `expected.txt` holds for it.
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use kento_jpeg::{Error, Limits, open};
+use kento_jpeg::{Error, Jpeg, Limits, open};
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::bytestream::ZCursor;
 
@@ -53,10 +53,12 @@ fn every_file_of_the_corpus_opens_with_its_size() {
 fn every_file_to_refuse_is_refused_in_the_words_expected() {
     let made: String = files(REFUSED)
         .iter()
-        .map(|(name, file)| match open(file, ANY) {
-            Ok(_) => panic!("{name} was opened"),
-            Err(refusal) => format!("{name}: {refusal}\n"),
-        })
+        .map(
+            |(name, file)| match open(file, ANY).and_then(Jpeg::decode) {
+                Ok(_) => panic!("{name} was decoded"),
+                Err(refusal) => format!("{name}: {refusal}\n"),
+            },
+        )
         .collect();
     let expected = Path::new(REFUSED).join("expected.txt");
     if std::env::var_os("KENTO_JPEG_BLESS").is_some() {

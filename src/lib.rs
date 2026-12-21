@@ -3,14 +3,23 @@
 //! It is scalar, in integers, with no dependencies and no `unsafe`. A file decodes to exactly the reference
 //! pixels, libjpeg-turbo's, or is refused with a reason.
 //!
-//! So far it reads a file's headers: [`open`] checks them and gives the picture's size. Decoding is not built
-//! yet; `docs/plans/decoder.md` is the plan.
+//! [`open`] checks a file's headers and gives the picture's size, and [`Jpeg::decode`] gives its pixels.
+//!
+//! So far it decodes sequential files, baseline and extended, that are grey, RGB, or YCbCr with the chroma at
+//! full size (4:4:4). Progressive files, smaller chroma and four channels are opened and then refused;
+//! `docs/plans/decoder.md` is the plan.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::float_arithmetic)]
 
+mod bits;
+mod colour;
+mod decode;
 mod error;
 mod header;
+mod huffman;
+mod idct;
+mod scan;
 
 pub use error::Error;
 pub use header::MOST_SCANS;
@@ -25,7 +34,6 @@ pub struct Limits {
 /// A JPEG file whose headers have been read and checked, up to its first scan.
 #[derive(Debug, Clone)]
 pub struct Jpeg<'a> {
-    #[expect(dead_code, reason = "decoding, not yet built, reads the scans")]
     file: &'a [u8],
     header: header::Header,
 }
@@ -76,5 +84,32 @@ impl Jpeg<'_> {
     #[must_use]
     pub fn height(&self) -> u32 {
         self.header.frame.height
+    }
+
+    /// The picture's pixels: width × height × 3 bytes of RGB, rows from the top. No colour profile and no
+    /// orientation the file asks for is applied.
+    ///
+    /// # Errors
+    ///
+    /// - [`Error::NotRead`] if it is a JPEG of a kind that isn't decoded yet: progressive, with its chroma stored
+    ///   smaller than its luma, or with four channels; or if a marker after its first scan is one [`open`] doesn't
+    ///   read.
+    /// - [`Error::CutShort`] if the file ends inside a segment, if it has bytes after its end-of-image marker, or if
+    ///   it ends before its scans have coded every coefficient of every channel.
+    /// - [`Error::Damaged`] if the rest of the file breaks the format's rules:
+    ///   - a segment after the first scan is one [`open`] would refuse as damaged before it;
+    ///   - a scan's header names a channel the picture doesn't have or a table that isn't defined, has its channels
+    ///     out of order or over ten blocks of them a unit, has a DC table with a symbol past 15, or codes
+    ///     coefficients that its kind of file may not or that an earlier scan coded;
+    ///   - a scan's data ends before its last block or goes on after it, has a restart marker missing or out of
+    ///     order, or has a code that isn't in its table or means nothing;
+    ///   - a block has coefficients past its 64th, or a DC coefficient past 16 bits.
+    /// - [`Error::Damaged`] too if a block leaves the range in which libjpeg-turbo's own decoders agree, so there are
+    ///   no reference pixels for it: a dequantised coefficient or a value between the inverse transform's passes
+    ///   past ±16,383, or a sample outside −512 to 511 before it is centred and clamped.
+    /// - [`Error::TooMuchWork`] if the file has more than [`MOST_SCANS`] scans, or if decoding it takes more memory
+    ///   than there is.
+    pub fn decode(self) -> Result<Vec<u8>, Error> {
+        decode::decode(self.file, self.header)
     }
 }

@@ -4,16 +4,6 @@
 //! Everything here reads the file's bytes and nothing proportional to the picture: the most it holds is the
 //! tables, a few kilobytes. Each function is given the byte offset of what it reads, for the error it may return.
 
-// `open` reads up to the first scan. The scans' own headers, the tables they use and the memory a picture needs
-// are read by decoding, which the next stage of docs/plans/decoder.md builds.
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "decoding, not yet built, reads the scans and the tables"
-    )
-)]
-
 use crate::Limits;
 use crate::error::{Error, cut_short, damaged, not_read, too_much_work};
 
@@ -22,7 +12,7 @@ use crate::error::{Error, cut_short, damaged, not_read, too_much_work};
 pub const MOST_SCANS: u32 = 100;
 
 /// The marker codes this module names. A marker is 0xFF and then its code.
-mod code {
+pub(crate) mod code {
     pub const TEM: u8 = 0x01;
     pub const SOF0: u8 = 0xC0;
     pub const SOF1: u8 = 0xC1;
@@ -200,6 +190,51 @@ pub(crate) struct Frame {
     pub components: Vec<Component>,
 }
 
+impl Frame {
+    /// How many blocks of a channel a unit of the picture holds, across and down: its sampling factors, but for a
+    /// single channel, which is stored a block at a time whatever its factors.
+    pub(crate) fn unit(&self, channel: usize) -> (usize, usize) {
+        match self.components.as_slice() {
+            [_] => (1, 1),
+            several => (several[channel].h.into(), several[channel].v.into()),
+        }
+    }
+
+    /// The most blocks of any channel a unit holds, across and down.
+    fn largest(&self) -> (usize, usize) {
+        (0..self.components.len())
+            .map(|channel| self.unit(channel))
+            .fold((1, 1), |most, unit| {
+                (most.0.max(unit.0), most.1.max(unit.1))
+            })
+    }
+
+    /// How many units the picture takes, across and down.
+    pub(crate) fn units(&self) -> (usize, usize) {
+        let most = self.largest();
+        (
+            (self.width as usize).div_ceil(8 * most.0),
+            (self.height as usize).div_ceil(8 * most.1),
+        )
+    }
+
+    /// How many blocks of a channel whole units store, across and down.
+    pub(crate) fn stored(&self, channel: usize) -> (usize, usize) {
+        let (units, unit) = (self.units(), self.unit(channel));
+        (units.0 * unit.0, units.1 * unit.1)
+    }
+
+    /// How many blocks of a channel the picture covers, in whole or in part, across and down. A scan of that
+    /// channel alone holds these and no more.
+    pub(crate) fn covers(&self, channel: usize) -> (usize, usize) {
+        let (most, unit) = (self.largest(), self.unit(channel));
+        (
+            (self.width as usize * unit.0).div_ceil(8 * most.0),
+            (self.height as usize * unit.1).div_ceil(8 * most.1),
+        )
+    }
+}
+
 /// How the channels after the first are stored against it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Layout {
@@ -372,7 +407,7 @@ pub(crate) struct Tables {
 
 impl Tables {
     /// The tables after a segment that defines any, and `self` unchanged after any other.
-    fn after(self, segment: &Segment<'_>) -> Result<Self, Error> {
+    pub(crate) fn after(self, segment: &Segment<'_>) -> Result<Self, Error> {
         match segment.code {
             code::DQT => self.with_quant(segment.body, segment.at),
             code::DHT => self.with_huffman(segment.body, segment.at),
@@ -479,7 +514,7 @@ impl Tables {
 }
 
 /// Everything before the first scan: the frame, its layout and colour, the tables defined so far, the byte
-/// offset of the first scan's marker, and whether that scan leaves some of the frame's channels to later scans
+/// offsets of the frame header's marker and the first scan's, and whether that scan leaves some of the frame's channels to later scans
 /// (`split`), as its first byte says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Header {
@@ -487,6 +522,7 @@ pub(crate) struct Header {
     pub layout: Layout,
     pub colour: Colour,
     pub tables: Tables,
+    pub frame_at: usize,
     pub scan_at: usize,
     pub split: bool,
 }
@@ -506,7 +542,7 @@ pub(crate) fn header(file: &[u8], limits: Limits) -> Result<Header, Error> {
         match part.code {
             code::SOF0 | code::SOF1 | code::SOF2 => {
                 if found.is_some() {
-                    return Err(damaged("it has a second frame header", part.at));
+                    return Err(unread(part.code, part.at));
                 }
                 let frame = frame(part.code, part.body, part.at)?;
                 let pixels = u64::from(frame.width) * u64::from(frame.height);
@@ -534,6 +570,7 @@ pub(crate) fn header(file: &[u8], limits: Limits) -> Result<Header, Error> {
                     layout,
                     colour,
                     tables,
+                    frame_at,
                     scan_at: part.at,
                     split: part
                         .body
@@ -555,11 +592,12 @@ pub(crate) fn header(file: &[u8], limits: Limits) -> Result<Header, Error> {
     }
 }
 
-/// Why a marker that is none of the ones read between a file's start and its first scan is refused.
-fn unread(code: u8, at: usize) -> Error {
+/// Why a marker that is none of the ones read before a scan, or between scans, is refused.
+pub(crate) fn unread(code: u8, at: usize) -> Error {
     match code {
         code::SOI => damaged("it has a second start-of-image marker", at),
         code::EOI => damaged("it ends before any scan", at),
+        code::SOF0..=code::SOF2 => damaged("it has a second frame header", at),
         code::RST0..=code::RST7 => damaged("it has a restart marker outside a scan", at),
         code::TEM => damaged(
             "it has a TEM marker, which only arithmetic coding may use",
@@ -586,50 +624,27 @@ fn unread(code: u8, at: usize) -> Error {
 }
 
 impl Header {
-    /// The most bytes decoding this picture holds at once, beside the file itself: its pixels, three bytes each;
-    /// every coefficient, two bytes each, for a progressive file and for a sequential one whose first scan leaves
-    /// channels to later scans, since neither can be turned to pixels until its last scan is read; and the rows
-    /// of samples held while a row of blocks is turned to pixels, which decoding is held to when it is built.
+    /// The most bytes decoding this picture holds at once, beside the file itself and a few tables: its pixels,
+    /// three bytes each; every coefficient, two bytes each, for a progressive file, or every sample, a byte each,
+    /// for a sequential one whose first scan leaves channels to later scans, since neither can be turned to pixels
+    /// until its last scan is read; and the rows of samples held while a row of units is turned to pixels.
     pub(crate) fn memory(&self) -> u64 {
         let frame = &self.frame;
-        let most = |factor: fn(&Component) -> u8| {
-            u64::from(frame.components.iter().map(factor).max().unwrap_or(1))
-        };
-        // a single channel is stored a block at a time; several are stored in units of the largest factors
-        let (unit_wide, unit_tall) = match frame.components.as_slice() {
-            [_] => (8, 8),
-            _ => (8 * most(|c| c.h), 8 * most(|c| c.v)),
-        };
-        let (units_across, units_down) = (
-            u64::from(frame.width).div_ceil(unit_wide),
-            u64::from(frame.height).div_ceil(unit_tall),
-        );
-        let blocks = |component: &Component| match frame.components.as_slice() {
-            [_] => (units_across, units_down),
-            _ => (
-                units_across * u64::from(component.h),
-                units_down * u64::from(component.v),
-            ),
-        };
         let pixels = 3 * u64::from(frame.width) * u64::from(frame.height);
-        let coefficients: u64 = match frame.progressive || self.split {
-            true => frame
-                .components
-                .iter()
-                .map(|c| blocks(c).0 * blocks(c).1 * 64 * 2)
-                .sum(),
-            false => 0,
+        let bytes_kept = match (frame.progressive, self.split) {
+            (true, _) => 2,
+            (false, true) => 1,
+            (false, false) => 0,
         };
-        let rows: u64 = frame
-            .components
-            .iter()
-            .map(|c| match frame.components.as_slice() {
-                // a single channel's rows of blocks are one block tall, whatever its factors
-                [_] => 10 * 8 * blocks(c).0,
-                _ => (8 * u64::from(c.v) + 2) * 8 * blocks(c).0,
+        let channels: u64 = (0..frame.components.len())
+            .map(|channel| {
+                let (across, down) = frame.stored(channel);
+                let (across, down) = (across as u64, down as u64);
+                let rows = 8 * frame.unit(channel).1 as u64 + 2;
+                64 * across * down * bytes_kept + rows * 8 * across
             })
             .sum();
-        pixels + coefficients + rows
+        pixels + channels
     }
 }
 
@@ -655,7 +670,8 @@ pub(crate) struct Scan {
 
 /// The scan a start-of-scan segment describes, checked against the frame and the tables in force: its channels
 /// are the frame's, in order; several channels together hold at most ten blocks a unit; the coefficients it
-/// codes suit the kind of file; and each quantisation and Huffman table it will use is defined.
+/// codes suit the kind of file; each quantisation and Huffman table it will use is defined; and its DC tables'
+/// symbols are 0 to 15.
 pub(crate) fn scan(
     segment_body: &[u8],
     at: usize,
@@ -748,14 +764,23 @@ pub(crate) fn scan(
                 at,
             ));
         }
-        if needs_dc && tables.dc[component.dc].is_none() {
-            return Err(damaged(
-                format!(
-                    "a scan uses DC Huffman table {}, which isn't defined",
-                    component.dc
-                ),
-                at,
-            ));
+        if needs_dc {
+            let slot = component.dc;
+            let Some(table) = &tables.dc[slot] else {
+                return Err(damaged(
+                    format!("a scan uses DC Huffman table {slot}, which isn't defined"),
+                    at,
+                ));
+            };
+            // a DC symbol is a number of bits
+            if let Some(symbol) = table.symbols.iter().find(|&&symbol| symbol > 15) {
+                return Err(damaged(
+                    format!(
+                        "a scan uses DC Huffman table {slot}, which has the symbol {symbol}, past 15"
+                    ),
+                    at,
+                ));
+            }
         }
         if needs_ac && tables.ac[component.ac].is_none() {
             return Err(damaged(
@@ -1697,10 +1722,13 @@ mod tests {
             memory(true, 17, 9, &YCC_420),
             459 + 18 * 32 + 2 * 10 * 16 + (8 + 2 + 2) * 128
         );
-        // a sequential file whose first scan leaves channels to later scans holds its coefficients too
+        // a sequential file whose first scan leaves channels to later scans holds its samples
         let split = of(code::SOF0, 17, 9, &YCC_420, 1);
         assert!(split.split);
-        assert_eq!(split.memory(), memory(true, 17, 9, &YCC_420));
+        assert_eq!(
+            split.memory(),
+            459 + 18 * 32 + 2 * 10 * 16 + (8 + 2 + 2) * 64
+        );
         assert!(!of(code::SOF0, 17, 9, &YCC_420, 3).split);
         // the most a progressive file may ask for at the size limits a caller might give: 150 megapixels
         let most = memory(true, 12_000, 12_500, &full);
@@ -1721,6 +1749,44 @@ mod tests {
             memory(false, u16::MAX, u16::MAX, &tall),
             3 * 65_535 * 65_535 + 4 * 34 * 65_536
         );
+    }
+
+    #[test]
+    fn the_blocks_a_picture_covers_are_fewer_than_its_units_store() {
+        // 17 × 9 at 4:2:0: 2 units by 1, and luma 3 blocks by 2 of the 4 by 2 they store
+        let frame = |channels: &[(u8, u8, u8, u8)]| {
+            let body = sof(17, 9, channels);
+            super::frame(code::SOF0, &body, 0).unwrap()
+        };
+        let colour = frame(&YCC_420);
+        assert_eq!(colour.units(), (2, 1));
+        assert_eq!((colour.stored(0), colour.covers(0)), ((4, 2), (3, 2)));
+        assert_eq!((colour.stored(1), colour.covers(1)), ((2, 1), (2, 1)));
+        // a single channel's factors change nothing
+        let grey = frame(&[(1, 2, 2, 0)]);
+        assert_eq!((grey.units(), grey.unit(0)), ((3, 2), (1, 1)));
+        assert_eq!((grey.stored(0), grey.covers(0)), ((3, 2), (3, 2)));
+        // every channel's doubled: a unit is 16 pixels across, and holds two of each
+        let doubled = frame(&[(1, 2, 1, 0), (2, 2, 1, 0), (3, 2, 1, 0)]);
+        assert_eq!((doubled.stored(1), doubled.covers(1)), ((4, 2), (3, 2)));
+    }
+
+    #[test]
+    fn a_dc_tables_symbols_are_numbers_of_bits() {
+        let frame = a_frame(false, &YCC_420);
+        let mut tables = some_tables();
+        let set = |tables: &mut Tables, symbol: u8| {
+            tables.dc[1].as_mut().unwrap().symbols[2] = symbol;
+        };
+        set(&mut tables, 15);
+        assert!(scan(&sos(&ALL, 0, 63, 0, 0), 9, &frame, &tables).is_ok());
+        set(&mut tables, 16);
+        assert_eq!(
+            refusal(scan(&sos(&ALL, 0, 63, 0, 0), 9, &frame, &tables)),
+            "it is damaged: a scan uses DC Huffman table 1, which has the symbol 16, past 15 (byte 9)"
+        );
+        // a scan that doesn't use the table is read
+        assert!(scan(&sos(&[(1, 0, 0)], 0, 63, 0, 0), 9, &frame, &tables).is_ok());
     }
 
     #[test]

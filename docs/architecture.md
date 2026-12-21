@@ -5,7 +5,8 @@ page describes how the code is laid out and how each step keeps its output the s
 refuses, and why it exists, is in the [brief](brief.md). The rules every change must keep are under Invariants in
 [`CLAUDE.md`](../CLAUDE.md). The reasons behind the larger choices are in the [design decisions](design/README.md).
 
-Last updated 2026-12-21, with the headers read and checked (`open`) and decoding not yet built. This page gives
+Last updated 2026-12-21, with sequential files decoded where every channel is at full size: grey, RGB and YCbCr
+at 4:4:4. `decode` refuses the rest, as `NotRead`, until Stages 3 and 4 build them. This page gives
 the design the [plan](plans/decoder.md) works to, and each section says which stage fills it in. A section marked
 *to come* has nothing to describe until then.
 
@@ -29,7 +30,9 @@ width × height × 3 bytes of RGB, rows from the top
 A baseline file goes through a row of blocks at a time: each row's coefficients are decoded, transformed,
 upsampled and converted before the next is read, and only the rows of samples the upsampling filter needs are
 kept. A progressive file's scans each refine the same coefficients, so all of them are held until the last scan,
-then transformed and converted as a baseline file's rows are.
+then transformed and converted as a baseline file's rows are. A sequential file that spreads its channels over
+several scans is between the two: each scan's blocks are transformed as they are read, and the samples held
+until the last scan.
 
 ## Entry points
 
@@ -53,6 +56,7 @@ rest. A caller that wants to refuse a size in its own words reads `width` and `h
 | Module | What it does | Stage |
 | --- | --- | --- |
 | `lib.rs` | `Limits`, `open` and `Jpeg` | 1 |
+| `decode.rs` | The scans and the segments between them, in order, to pixels | 2 |
 | `error.rs` | `Error` and its messages | 1 |
 | `header.rs` | Markers and segments to a checked description of the picture: frame, tables, colour, each scan's header, and how far the scans have taken each coefficient | 1 |
 | `bits.rs` | The entropy-coded bytes as bits | 2 |
@@ -63,7 +67,16 @@ rest. A caller that wants to refuse a size in its own words reads `width` and `h
 | `upsample.rs` | Chroma rows to full size | 3 |
 
 Each module's function is pure: it takes its inputs and returns its result or an `Error`, and holds no state
-between calls.
+between calls. The one thing passed along and changed is `Bits`, the place in a scan's data, which lives in the
+loop of `scan::sequential`.
+
+**Bits.** `Bits` keeps up to 64 bits of the data, and `fill` tops it up 4 to 7 bytes at a time where the next 8
+hold no 0xFF, else a byte at a time with the stuffed zeros dropped. A marker stops it. Bits past the end read as
+zeros when looked at and are an error when taken, so no zero is ever decoded as data.
+
+**Huffman codes.** A code of up to 9 bits is found in one lookup, and a longer one by comparing 16 bits with the
+end of each length's codes. A second lookup for AC codes gives the run, the size and the value at once where all
+of them fit in 9 bits.
 
 ## Errors
 
@@ -73,13 +86,15 @@ was found at. Every refusal is one of these, never a panic.
 | Variant | When | Message |
 | --- | --- | --- |
 | `NotJpeg` | The file doesn't start with a start-of-image marker | `it is not a JPEG: …` |
-| `NotRead { why, at }` | A JPEG of a kind the brief leaves out: lossless, hierarchical, arithmetic-coded, not 8-bit, another chroma layout, a fourth channel stored small, colour its markers don't settle | `<why>, which is not read (byte <at>)` |
+| `NotRead { why, at }` | A JPEG of a kind not decoded yet, or that the brief leaves out: lossless, hierarchical, arithmetic-coded, not 8-bit, another chroma layout, a fourth channel stored small, colour its markers don't settle | `<why>, which is not read (byte <at>)` |
 | `TooLarge { width, height, at }` | The picture is over the caller's `Limits` | `it is W × H, over the limits it was opened with (byte <at>)` |
-| `CutShort { why, at }` | The file ends inside a segment, or its last two bytes aren't an end-of-image marker | `it is cut short: …`, or `it stops early or has bytes after its end: …` |
-| `Damaged { why, at }` | The file breaks the format's rules | `it is damaged: <why> (byte <at>)` |
-| `TooMuchWork { why, at }` | The file has more than `MOST_SCANS` scans | `it would take too much work: <why> (byte <at>)` |
+| `CutShort { why, at }` | The file ends inside a segment or before its scans have coded everything, its last two bytes aren't an end-of-image marker, or there are bytes after that marker | `it is cut short: …`, `it stops early or has bytes after its end: …` or `it has bytes after its end-of-image marker` |
+| `Damaged { why, at }` | The file breaks the format's rules, or a block leaves the range that has reference pixels | `it is damaged: <why> (byte <at>)` |
+| `TooMuchWork { why, at }` | The file has more than `MOST_SCANS` scans, or decoding it takes more memory than there is | `it would take too much work: <why> (byte <at>)` |
 
 `at` is the offset of the marker of the segment at fault, or the file's length where the file's end is the fault.
+In a scan's data it is the byte the next bit is in: the end of the data where the data ends too soon, the start
+of the block where a block is out of range, and otherwise just past the code at fault.
 `NotJpeg` has none: its fault is the file's first bytes.
 `tests/refused/expected.txt` holds the whole message for each file there.
 
@@ -92,6 +107,13 @@ frame header, or with other spectral fields in a sequential scan's header, to th
 them. A marker the format keeps unused is refused by both. Where libjpeg-turbo decides silently, the reader
 decides the same: three channels with neither a JFIF nor an Adobe marker are RGB if their ids are `R`, `G`, `B`
 and YCbCr otherwise, and a JFIF marker wins over an Adobe one.
+
+Decoding is stricter too, and the [brief](brief.md) lists where. `djpeg` 3.2.2 was run on a file of most kinds.
+It warns where data ends early, where a code isn't in its table, and on a restart marker missing or out of
+order. It says nothing of coefficients past the 64th, which `decode_mcu_slow` in `src/jdhuff.c` stores at the
+64th, of an AC symbol that means nothing, which it takes as the end of the block, of a byte after the last
+block, of a restart marker or DNL segment after a scan, or of a channel that has no scan. A DC table with a
+symbol past 15, a second scan of a channel and a second frame header are refused by both.
 
 ## Limits, work and memory
 
@@ -115,17 +137,21 @@ byte of the first scan's header, which says how many channels that scan holds:
 - the pixels: 3 bytes each;
 - every coefficient, for a file that can't be turned to pixels until its last scan is read: 2 bytes each, 128 a
   block, for each channel's blocks padded out to whole units of the picture. That is 2 bytes a pixel for each
-  full-size channel and half a byte for each chroma channel at 4:2:0. A progressive file is one such. So is a
-  sequential file whose first scan holds fewer channels than the frame: each channel of a sequential file is in
-  one scan, so the first scan holds them all or there are more scans to wait for;
+  full-size channel and half a byte for each chroma channel at 4:2:0. A progressive file is the one such;
+- every sample, a byte each, for a sequential file whose first scan holds fewer channels than the frame: each of
+  its channels is in one scan, so the first holds them all or there are more to wait for;
 - the rows of samples held while a row of blocks is upsampled: for each channel, 8 rows a block down plus two
   rows of context, each as wide as the channel's blocks. With one channel a row of blocks is one block tall;
   with several it is as many as the channel's vertical factor, 4 at most. At the widest picture a JPEG can
   hold, four channels with factors of 4, this is 4 × 34 × 65,536 bytes, under 9 MB. Stage 3 holds the
   upsampling to it.
 
-So a sequential file with its channels in one scan takes 3 bytes a pixel, and a progressive one, or a sequential
-one in several scans, 5 (grey), 6 (4:2:0), 7 (4:2:2 and 4:4:0), 9 (4:4:4) or 11 (four full channels). At kento's
+`decode` refuses a file whose figure is past what the machine can address, before it reads the first scan, and
+one there is no memory for when it asks for it. On a 32-bit machine such as Wasm the first is 2 GB.
+
+So a sequential file with its channels in one scan takes 3 bytes a pixel, and a progressive one 5 (grey), 6
+(4:2:0), 7 (4:2:2 and 4:4:0), 9 (4:4:4) or 11 (four full channels). A sequential one in several scans takes 4.5
+(4:2:0), 5, 6 or 7. At kento's
 150-megapixel limit the worst are 1.35 GB for 4:4:4 and 1.65 GB for four full channels; at the largest size the
 format allows, 65,535 a side, 47 GB, which is what `Limits` is for. zune-jpeg holds the same two bytes a coefficient: measured on 2026-12-21, a 55.6-megapixel progressive
 4:4:4 file peaked at 496 MB against 501 MB by this formula, and a 125.8-megapixel 4:2:0 one at 744 MB against
@@ -139,8 +165,8 @@ All arithmetic is in integers, there are no threads, and no code path is chosen 
 result. The steps that decide a pixel's value follow libjpeg-turbo's fixed-point arithmetic step for step, since
 the reference pixels are its output:
 
-- **The IDCT** (`idct`): the accurate integer transform, its constants and both rounding steps. *Detail to come in
-  Stage 2.* A block is refused, as damaged, if any of three values computed exactly leaves its range: a
+- **The IDCT** (`idct`): libjpeg-turbo's `jpeg_idct_islow`, step for step: the columns and then the rows, with
+  constants of 13 fractional bits, 2 kept between the passes, and halves rounded up after each. A block is refused, as damaged, if any of three values computed exactly leaves its range: a
   dequantised coefficient or a first-pass result past ±16,383, or a sample before the level shift outside −512
   to 511. Past the last, libjpeg-turbo has no one answer: `jpeg_idct_islow` in its `src/jidctint.c` looks the
   sample up through `RANGE_MASK`, 1023, in the table `prepare_range_limit_table` in `src/jdmaster.c` builds,
@@ -150,11 +176,19 @@ the reference pixels are its output:
   2026-12-21: a model of the C arithmetic matched `djpeg` with `JSIMD_FORCENONE=1` on every file tried, and
   every block the two paths differed on was outside these bounds. The SSE2 and NEON IDCTs were read; the AVX2,
   MMX, MMI, AltiVec and RVV ones were not. Files `cjpeg` made from adversarial pictures at every quality
-  reached 1,649, 10,280 and, with 8-bit tables, 460; at quality 1 with 16-bit tables, −527 and 513.
+  reached 1,649, 10,280 and, with 8-bit tables, 460; at quality 1 with 16-bit tables, −527 and 513. The bound on
+  a coefficient never decides alone, since one near it takes the first pass past its own: it is there to keep
+  the sums in 32 bits. A block wholly off the picture's edge, which only pads out a unit, is read and not
+  transformed, so its range isn't checked; `decompress_onepass` in libjpeg-turbo's `src/jdcoefct.c` skips it too.
+- **Dequantising** (`scan`): with the table in force at the channel's first scan, as `latch_quant_tables` in
+  libjpeg-turbo's `src/jdinput.c` keeps it. A sequential file codes a channel in one scan, so that is the table
+  in force when the scan is read.
 - **Upsampling** (`upsample`): the smooth filters for 4:2:2, 4:2:0 and 4:4:0, their rounding and their rule at a
   picture's edges. *Detail to come in Stage 3.*
-- **Colour** (`colour`): YCbCr to RGB in fixed point; CMYK and YCCK by zune-jpeg 0.5.17's arithmetic, which
-  libjpeg-turbo has no equivalent of. *Detail to come in Stages 2 and 3.*
+- **Colour** (`colour`): YCbCr to RGB in fixed point, with libjpeg-turbo's four constants of 16 fractional bits,
+  halves rounded up, and one rounding for green's two terms together. Grey is written three times and RGB
+  copied. CMYK and YCCK by zune-jpeg 0.5.17's arithmetic, which libjpeg-turbo has no equivalent of: *detail to
+  come in Stage 3.*
 
 A shortcut, such as the IDCT's for a column with no AC coefficients, is used only where it gives the full
 computation's result exactly.
@@ -164,12 +198,16 @@ computation's result exactly.
 *Filled in as each stage adds its tests.*
 
 - **The corpus** (`tests/corpus/`): a file for each thing read, with the hash of `djpeg` 3.2.2's output for each
-  in `expected.sha256`. (Stage 0)
+  in `expected.sha256`. Every file of a kind decoded so far must decode to its hash. `expect.sh` hashes each file
+  with `djpeg`'s vector code and without it, and fails if they differ. (Stages 0 and 2)
+- **Chosen blocks:** `tests/support/writer.rs` writes a file from its coefficients. `examples/make_blocks.rs`
+  makes with it the corpus's and the refusals' files at each bound of the IDCT, and `tests/decode.rs` files that
+  break one rule each. (Stage 2)
 - **The refusals** (`tests/refused/`): a file for each thing refused and each limit, with the message it must
   give. (Stage 1 on)
 - **The second oracle:** zune-jpeg 0.5.17 with its vector code off, a dev-dependency, must decode every corpus
   file to the same pixels. (Stage 0)
-- **Fuzzing** (`fuzz/`): `open_decode`, any bytes decoded or refused with no panic (Stage 1); `agree`, whatever
+- **Fuzzing** (`fuzz/`): `open_decode`, any bytes decoded or refused with no panic (Stages 1 and 2); `agree`, whatever
   kento-jpeg accepts the second oracle accepts and decodes alike (Stage 5).
 - **CI:** build, test, clippy and fmt on macOS aarch64, Linux aarch64, Linux x86_64 and `wasm32-wasip2` under
   Wasmtime, with overflow checks on. (Stage 0)
