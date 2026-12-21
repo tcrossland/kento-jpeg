@@ -14,6 +14,13 @@ on:
       best:
         description: Decodes of each file by each decoder, of which the shortest counts
         default: "9"
+      rustflags:
+        description: RUSTFLAGS for the build, such as -C target-cpu=x86-64-v3; empty for Rust's default x86_64
+        default: ""
+      profile:
+        description: Also sample where the time goes, with perf, on two files
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -25,6 +32,7 @@ jobs:
     env:
       CARGO_INCREMENTAL: 0
       BEST: ${{ inputs.best }}
+      RUSTFLAGS: ${{ inputs.rustflags }}
     defaults:
       run:
         # named, so GitHub adds -o pipefail: the steps pipe into tee, which would hide a failure before it
@@ -71,12 +79,26 @@ jobs:
         run: |
           { echo "## The files"; echo; python3 -I -B examples/time_files.py kento files; echo; } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Build the timing example
-        run: cargo build --locked --release --example time
+        run: |
+          { echo "Built with RUSTFLAGS: \`${RUSTFLAGS:-none}\`"; echo; } | tee -a "$GITHUB_STEP_SUMMARY"
+          cargo build --locked --release --example time
       - name: Time, twice
         run: |
           for pass in 1 2; do
             echo "## Pass $pass"
             echo '```'
             target/release/examples/time --best "$BEST" files/*.jpg
+            echo '```'
+          done | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Profile, by sampling the clock, since a cloud VM may give no hardware counters
+        if: inputs.profile
+        run: |
+          sudo apt-get install --yes --no-install-recommends "linux-tools-$(uname -r)" linux-tools-common
+          sudo sysctl -w kernel.perf_event_paranoid=-1
+          for name in madame-x great-wave; do
+            perf record --quiet -F 2999 -e cpu-clock -o "$name.data" -- target/release/examples/time --best "$BEST" "files/$name.jpg" > /dev/null
+            echo "## Where the time goes: $name.jpg"
+            echo '```'
+            perf report --stdio --no-children --sort symbol -i "$name.data" 2> /dev/null | grep -v '^#' | grep -v '^$' | head -25
             echo '```'
           done | tee -a "$GITHUB_STEP_SUMMARY"
