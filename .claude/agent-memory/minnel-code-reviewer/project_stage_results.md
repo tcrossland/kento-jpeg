@@ -1,6 +1,6 @@
 ---
 name: project-stage-results
-description: What each stage review of kento-jpeg probed and found (Stages 2-5), with the harness used, so the next stage repeats the cheap parity loops
+description: What each stage review of kento-jpeg probed and found (Stages 2-6), with the harness used, so the next stage repeats the cheap parity loops
 metadata:
   type: project
 ---
@@ -33,3 +33,12 @@ Dated 2026-12-21; re-check against current code before use.
 - **Where to look next time** a stage adds a decoding path: the `.expect` calls reached from file data (here
   `quants.expect` rests on `Progress::finished` forcing a DC scan per channel), and `libjpeg` tolerances the new code
   turns to refusals (brief's Refused paragraph must list each).
+- **Stage 6** (speed, range 25ea2bb..5b4248c, thorough): no Critical. Old-vs-new differential (main archived as
+  `kento-old`, both as path deps of a scratch crate with overflow checks on): 618,000 mutated corpus files (bit
+  flips, random bytes, DQT entries set huge) gave identical pixels and identical `Error` Debug text, so refusals
+  and their `at` offsets are unchanged. Mutation loop on `scan.rs`/`idct.rs`: the new `rows`/`columns`/`fill(0)`/corner
+  arms/sample bound all killed. Survivors: DC init `(1,1)` -> `(0,0)` (equivalent, DC is always overwritten) and
+  `within::<8, COLUMNS>` on the first pass -> `<7, _>` (no test puts only the last first-pass row out of range;
+  reachable with a DC and one row coefficient). Found: CHANGELOG says "0.87 to 1.12 ... natively and in Wasm" but the
+  plan's Wasm table has 0.74 and 0.72 (made progressive); `architecture.md` pipeline and Modules table still say
+  `idct` takes "a block of coefficients" and `scan` gives "blocks of coefficients".

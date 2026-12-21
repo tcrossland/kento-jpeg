@@ -38,3 +38,7 @@ Checked 2026-12-21 on the maintainer's macOS machine.
   Mutation check: a python `-I` loop that replaces one unique string in a copy of `src/`, runs
   `cargo test --release --manifest-path fuzz/Cargo.toml --lib` (about 15 s), and restores it. `|` as a shell
   delimiter breaks on `|=` and `||`; macOS `sed -i` needs `''`. `gh api repos/<o>/<r>/tags` checks an action's SHA.
+- Old-vs-new differential (2026-12-21): `git archive <base> | tar -x -C old`, rename `name` in old's Cargo.toml (a
+  lockfile "package collision" otherwise), and depend on both with `package = ...`; compare pixels and the
+  `{e:?}` text. Needs no `djpeg`, and also pins the error variants and offsets. `[profile.release]
+  overflow-checks = true` in the scratch crate applies to the path deps. 618,000 inputs took 80 s.
