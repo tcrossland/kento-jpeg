@@ -159,7 +159,22 @@ format allows, 65,535 a side, 47 GB, which is what `Limits` is for. zune-jpeg ho
 4:4:4 file peaked at 496 MB against 501 MB by this formula, and a 125.8-megapixel 4:2:0 one at 744 MB against
 754 MB.
 
-*To come:* measured time and peak memory at the limits, by platform (Stage 5).
+**Measured**, on 2026-12-21, on an Apple M2 with 24 GB, for a picture of 150 megapixels (12,000 × 12,500).
+`examples/worst_case.rs` makes the first file and times any other; the rest are a picture tiled and encoded by
+`cjpeg` 3.2.2. The peak is what `/usr/bin/time -l` gives for the process, the file included.
+
+| File | Its size, MB | Time, s | Peak memory, GB |
+| --- | --- | --- | --- |
+| Progressive 4:4:4, every coefficient 0, 100 scans | 0.9 | 4.1 | 1.36 |
+| Progressive 4:4:4, quality 100, 10 scans | 80.7 | 2.3 | 1.43 |
+| Progressive 4:4:4, quality 85, 10 scans | 20.7 | 1.5 | 1.37 |
+| Progressive 4:2:0, quality 85, 10 scans | 16.7 | 0.9 | 0.92 |
+| Sequential 4:4:4, quality 85 | 21.5 | 0.8 | 0.47 |
+| Sequential 4:2:0, quality 85 | 17.3 | 0.5 | 0.47 |
+
+The first is what the scan limit is for: a file under a megabyte, whose scans of later bits each look at every
+coefficient of a channel for one that isn't 0. The time goes up with the scans, so at 100 a small file can cost
+about three times what an ordinary progressive one of its size in pixels does. The other platforms are not measured.
 
 ## How each step stays the same everywhere
 
@@ -235,7 +250,12 @@ AC coefficients is one such, and `idct` has no use for it, since it does eight c
 - **The second oracle:** zune-jpeg 0.5.17 with its vector code off, a dev-dependency, must decode every corpus
   file to the same pixels. It doesn't where luma is four blocks tall in a unit, so `ORACLE_DIFFERS` in
   `tests/corpus.rs` lists the two files that are. (Stages 0 and 3)
-- **Fuzzing** (`fuzz/`): `open_decode`, any bytes decoded or refused with no panic (Stages 1 and 2); `agree`, whatever
-  kento-jpeg accepts the second oracle accepts and decodes alike (Stage 5).
+- **Fuzzing** (`fuzz/`): `open_decode`, any bytes decoded or refused with no panic (Stages 1 and 2); `agree`, any
+  bytes that kento-jpeg decodes, zune-jpeg in its strict mode accepts and decodes alike; and `agree_made`, the bytes
+  made into a valid file by `fuzz/src/made.rs`, which must decode, as zune-jpeg decodes it and as the same
+  coefficients stored in the plainest way do. A block refused as out of range is no disagreement. Two kinds of file are
+  left out, since zune-jpeg 0.5.17 is wrong there and `djpeg` is not: luma four blocks tall in a unit, and a scan of
+  several channels' later DC bits that names a DC table never defined, which such a scan doesn't use. `fuzz/`'s own test
+  runs 3,000 made files without a fuzzer. (Stages 1, 2 and 5)
 - **CI:** build, test, clippy and fmt on macOS aarch64, Linux aarch64, Linux x86_64 and `wasm32-wasip2` under
-  Wasmtime, with overflow checks on. (Stage 0)
+  Wasmtime, with overflow checks on. A job runs each fuzz target for an hour twice a week. (Stages 0 and 5)

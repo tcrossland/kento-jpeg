@@ -47,7 +47,7 @@ jobs:
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Lint the fuzz targets, which need a nightly compiler to run but not to check
         # in the root's target folder, so the build of kento-jpeg is shared
-        run: cargo clippy --locked --manifest-path fuzz/Cargo.toml --target-dir target -- -D warnings
+        run: cargo clippy --locked --manifest-path fuzz/Cargo.toml --target-dir target --all-targets -- -D warnings
       - name: Build
         run: cargo build --locked --release
       - name: Package the crate as crates.io would take it, and build it from the package alone
@@ -57,6 +57,9 @@ jobs:
         run: cargo test --locked
       - name: Test, release build with overflow checks and debug assertions on
         run: cargo test --locked --profile checked
+      - name: Test what the fuzz targets check, on files made from fixed bytes
+        # a debug build, for its overflow checks
+        run: cargo test --locked --manifest-path fuzz/Cargo.toml --target-dir target --lib
 
   wasm:
     # wasm32-wasip2 is a machine unlike the others, with a 32-bit usize, so it tests the same-bytes claim where

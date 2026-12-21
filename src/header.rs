@@ -739,7 +739,7 @@ pub(crate) fn scan(
             at,
         ));
     }
-    let spectral = format!("coefficients {first} to {last}, bits {high} and {low}");
+    let spectral = format!("coefficients {first} to {last}, bit positions {high} and {low}");
     if !frame.progressive {
         if (first, last, high, low) != (0, 63, 0, 0) {
             return Err(damaged(
@@ -1520,7 +1520,7 @@ mod tests {
             ),
             (
                 sos(&ALL, 0, 62, 0, 0),
-                "a scan of a sequential file codes coefficients 0 to 62, bits 0 and 0, not all of them whole",
+                "a scan of a sequential file codes coefficients 0 to 62, bit positions 0 and 0, not all of them whole",
             ),
         ];
         for (body, message) in cases {

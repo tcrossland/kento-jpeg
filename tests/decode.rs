@@ -333,9 +333,18 @@ type Pass<'a> = ([u8; 4], &'a [(u32, u32)]);
 
 /// A progressive file with one grey channel, `across` blocks wide, and these scans. The last is at the byte given.
 fn passes(across: u16, before: &[Vec<u8>], scans: &[Pass<'_>]) -> (Vec<u8>, usize) {
+    passes_over((across, 1), before, scans)
+}
+
+/// As `passes`, with this many blocks across and down.
+fn passes_over(
+    (across, down): (u16, u16),
+    before: &[Vec<u8>],
+    scans: &[Pass<'_>],
+) -> (Vec<u8>, usize) {
     let head = [
         quant(0, &ONES),
-        frame_of(0xC2, 8 * across, 8, &[(1, 1, 1, 0)]),
+        frame_of(0xC2, 8 * across, 8 * down, &[(1, 1, 1, 0)]),
         tables(),
     ];
     let scans: Vec<Vec<u8>> = scans
@@ -526,6 +535,64 @@ fn a_progressive_block_out_of_range_is_placed_at_its_channels_last_scan() {
         format!(
             "it is damaged: a block's values pass ±16,383 half way through its inverse transform (byte {last})"
         )
+    );
+}
+
+#[test]
+fn the_longest_runs_of_empty_blocks_end_where_they_should() {
+    // a run of each length code from 10 to 14, one block longer than its least, then a block with AC 1; and a run
+    // of what is left
+    let (across, down) = (256, 125);
+    let mut blocks = Vec::new();
+    let mut codes = Vec::new();
+    for size in 10..=14 {
+        blocks.resize(blocks.len() + (1 << size) + 1, block(&[]));
+        blocks.push(block(&[(0, 1, 1)]));
+        codes.extend([ac(size, 0), (1, size), ac(0, 1), (1, 1), ac(0, 0)]);
+    }
+    let left = across * down - blocks.len();
+    codes.extend([
+        ac(left.ilog2(), 0),
+        (left as u32 - (1 << left.ilog2()), left.ilog2()),
+    ]);
+    blocks.resize(across * down, block(&[]));
+
+    let same = decode(&grey(across, &ONES, &blocks));
+    assert!(same.is_ok());
+    let dc = vec![(0, 5); across * down];
+    // the first time the band is coded, and when a later bit of it is, after a scan of nothing
+    let nothing = [ac(14, 0), ((across * down) as u32 - (1 << 14), 14)];
+    let first = [([0, 0, 0, 0], &dc[..]), ([1, 63, 0, 0], &codes[..])];
+    let later = [
+        ([0, 0, 0, 0], &dc[..]),
+        ([1, 63, 0, 1], &nothing[..]),
+        ([1, 63, 1, 0], &codes[..]),
+    ];
+    for scans in [&first[..], &later[..]] {
+        let (made, _) = passes_over((across as u16, down as u16), &[], scans);
+        assert!(decode(&made) == same, "the pixels differ");
+    }
+}
+
+#[test]
+fn a_file_may_have_the_most_scans_and_no_more() {
+    // DC, then each AC coefficient alone: the first `twice` of them in two scans, a first pass and its last bit
+    let of = |twice: u8| {
+        let end = [ac(0, 0)];
+        let bands = (1..=63).flat_map(|place| match place <= twice {
+            true => vec![[place, place, 0, 1], [place, place, 1, 0]],
+            false => vec![[place, place, 0, 0]],
+        });
+        let bands: Vec<Pass<'_>> = bands.map(|band| (band, &end[..])).collect();
+        passes(1, &[], &[&[NO_DC][..], &bands].concat())
+    };
+    let most = kento_jpeg::MOST_SCANS as u8;
+    let (within, _) = of(most - 64);
+    assert_eq!(decode(&within), Ok(vec![128; 8 * 8 * 3]));
+    let (past, last) = of(most - 63);
+    assert_eq!(
+        refusal(&past),
+        format!("it would take too much work: it has more than 100 scans (byte {last})")
     );
 }
 

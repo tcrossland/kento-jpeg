@@ -36,3 +36,7 @@ Seen in the Stage 1 review and its re-run (branch feat/headers, 2026-12-21). Re-
 - **libjpeg latches a channel's quantisation table at the channel's first scan** (progressive: a DQT between scans
   is ignored; checked with djpeg on `420-progressive.jpg`, same pixels). Huffman tables are read per scan. Stage 2's
   decoder must do the same; Stage 1 only checks the table exists.
+- **A generator's blind spots show as surviving mutants (Stage 5, 2026-12-21).** A test or fuzz target that builds
+  files from a writer only covers what the writer emits: it never writes a ZRL that ends a band, an EOB run over 2^9,
+  a picture over 50 px. Mutate the boundary comparisons in the decoder and see which survive. Also check doc counts
+  like "At most 84" scans (`progressive` in `fuzz/src/made.rs` reaches 80 by my count).

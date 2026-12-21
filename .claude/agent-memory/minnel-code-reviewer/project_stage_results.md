@@ -1,6 +1,6 @@
 ---
 name: project-stage-results
-description: What each stage review of kento-jpeg probed and found (Stages 2-4), with the harness used, so the next stage repeats the cheap parity loops
+description: What each stage review of kento-jpeg probed and found (Stages 2-5), with the harness used, so the next stage repeats the cheap parity loops
 metadata:
   type: project
 ---
@@ -23,6 +23,13 @@ Dated 2026-12-21; re-check against current code before use.
   `error.rs` still says "the start of the block for a block out of range"; for a progressive file it is the last scan
   marker of the block's channel (architecture.md was updated, error.rs not). architecture.md "Modules" says each
   function holds no state and only `Bits` is changed; `scan::progressive` now mutates `store`.
+- **Stage 5** (hardening, range 95c941f..a972255, thorough): no Critical. Ran `agree_made` 990,000 inputs (long
+  random seeds as fuzz.yml makes them, 4 workers, 7 min) and `agree` 2.4M (corpus seeds, dict, 3 min): no crash.
+  Worst-case example reproduced the doc: 4.0 s, 1.36 GB. Mutation loop on `src/scan.rs` with the fuzz crate's 3 tests
+  and root `cargo test`: both survive a trailing ZRL ending exactly at the band (`next + 16 >= band.end`), and EOB
+  runs of 2^10+ blocks (`.min(9)` on the run size) since made pictures are at most 50 px and the corpus is small.
+  Patching `Data::ac` in `made.rs` to write `zeros/16` ZRLs when trailing zeros are a multiple of 16 kills the first and
+  zune and the plain file still agree. CI runs the fuzz test with `--release`, so no overflow checks (3.6 s in debug).
 - **Where to look next time** a stage adds a decoding path: the `.expect` calls reached from file data (here
   `quants.expect` rests on `Progress::finished` forcing a DC scan per channel), and `libjpeg` tolerances the new code
   turns to refusals (brief's Refused paragraph must list each).

@@ -3,7 +3,8 @@
 use std::fmt;
 
 /// Why a file was refused. Its `Display` is the message for a person: what was wrong, in plain words, and the
-/// byte of the file it was found at. [`Error::NotJpeg`] gives no byte: it is found at the file's first.
+/// byte of the file it was found at. `why` is the middle of that message, and `at` the byte. [`Error::NotJpeg`]
+/// gives neither: it is found at the file's first byte.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Error {
