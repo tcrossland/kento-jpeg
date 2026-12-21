@@ -18,8 +18,8 @@ file bytes
  Jpeg            the size is known; nothing proportional to it allocated
    │  bits       entropy-coded bytes → bits, stuffing removed, restart markers found
    │  huffman    bits → symbols
-   │  scan       symbols → blocks of coefficients
-   │  idct       a block of coefficients → 64 samples
+   │  scan       symbols → blocks of dequantised coefficients, and the corner each fills
+   │  idct       a block of coefficients → 64 samples, written into the plane
    │  upsample   chroma rows → full size
    │  colour     planes → RGB
    ▼
@@ -60,15 +60,16 @@ rest. A caller that wants to refuse a size in its own words reads `width` and `h
 | `header.rs` | Markers and segments to a checked description of the picture: frame, tables, colour, each scan's header, and how far the scans have taken each coefficient | 1 |
 | `bits.rs` | The entropy-coded bytes as bits | 2 |
 | `huffman.rs` | Tables built from a DHT segment, and symbols decoded through them | 2 |
-| `scan.rs` | A scan's coefficients into blocks, sequential (Stage 2) and progressive (Stage 4) | 2, 4 |
-| `idct.rs` | A block of coefficients to 64 samples | 2 |
+| `scan.rs` | A scan's coefficients into blocks, sequential (Stage 2) and progressive (Stage 4); a sequential block is dequantised as it is read, and the corner it fills noted | 2, 4 |
+| `idct.rs` | A block of dequantised coefficients to 64 samples, written into the plane a row at a time | 2 |
 | `colour.rs` | Planes to RGB | 2, 3 |
 | `upsample.rs` | Chroma rows to full size | 3 |
 
 Each module's function is pure: it takes its inputs and returns its result or an `Error`, and holds no state
-between calls, but for two things passed along and changed. `Bits`, the place in a scan's data, lives in the loops
+between calls, but for three things passed along and changed. `Bits`, the place in a scan's data, lives in the loops
 of `scan::sequential` and `scan::progressive`. The coefficients of a progressive file live in `decode`, and
-`scan::progressive` adds each scan to them in place.
+`scan::progressive` adds each scan to them in place. `scan::sequential` keeps one block of coefficients that
+`block` fills and the loop sets back to 0 once the block is transformed.
 
 **Bits.** `Bits` keeps up to 64 bits of the data, and `fill` tops it up 4 to 7 bytes at a time where the next 8
 hold no 0xFF, else a byte at a time with the stuffed zeros dropped. A marker stops it. Bits past the end read as
