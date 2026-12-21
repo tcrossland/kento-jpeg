@@ -1,0 +1,3 @@
+# A sequential file with luma in one scan and both chroma channels interleaved in the next.
+0;
+1 2;

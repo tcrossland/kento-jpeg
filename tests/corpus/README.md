@@ -1,0 +1,87 @@
+# The corpus
+
+Every file here is one kento-jpeg must decode, and `expected.sha256` holds the hash of the pixels each must decode
+to. The hashes are the reference: a change that moves one is a bug in the decoder.
+
+## The reference
+
+- **`expected.sha256`** is written by `expect.sh`: for each file, the SHA-256 of the PPM that `djpeg -rgb -ppm`
+  from libjpeg-turbo 3.2.2 writes. The script refuses to run with any other version. A test hashes a decoder's
+  pixels the same way, under the same header (`P6`, the size, `255`).
+- **`expected-four.sha256`** is for `cmyk.jpg`, `ycck.jpg` and `ycck-420.jpg`, which `djpeg` gives no RGB for
+  ("Unsupported color conversion request"). Theirs are the pixels zune-jpeg 0.5.17 gives with its vector code
+  off, written by `KENTO_JPEG_BLESS=1 cargo test --test corpus`.
+
+zune-jpeg 0.5.17, vector code off, gave every hash in `expected.sha256` on 2026-12-21, and `tests/corpus.rs`
+holds it to them.
+
+## The picture
+
+- **Work:** Katsushika Hokusai, *Under the Wave off Kanagawa (Kanagawa oki nami ura)*, also known as *The Great
+  Wave*, from the series *Thirty-six Views of Mount Fuji*, c. 1830–32, woodblock print.
+- **Source:** The Metropolitan Museum of Art, object 45434 (JP1847),
+  <https://www.metmuseum.org/art/collection/search/45434>.
+- **Licence:** Public Domain, as the Met's collection page states it, under the Met's Open Access programme.
+
+## great-wave.jpg
+
+Copied unchanged from [kento](https://github.com/tcrossland/kento)'s `tests/fixtures/great-wave.jpg`, whose README
+gives how it was made from the Met's file: 1200 × 806, baseline, 4:2:0, a restart marker every 75 blocks,
+244,997 bytes, SHA-256 `9789947aaeda8220f8d9f3242fac45e313a96dfddea18a602bb9044fda4ce4a5`. It is the one file
+here from an encoder other than `cjpeg`, and the one of a size a picture has.
+
+## source/
+
+The pictures `make.sh` encodes, as PPM, made once with libjpeg-turbo 3.2.2's `djpeg` and ImageMagick 7.1.2-38
+and kept, since a resize may differ between ImageMagick versions:
+
+- `djpeg -ppm great-wave.jpg > full.ppm`, then `magick full.ppm -resize 201x -strip source/wave.ppm`: 201 × 135,
+  neither side a multiple of 8. `full.ppm` isn't kept.
+- `magick source/wave.ppm -crop <size>+88+104 +repage -strip source/wave-<size>.ppm` for each of 1x1, 7x5, 8x8,
+  16x16, 17x17 and 33x9: crops from the foam, where neighbouring pixels differ most.
+
+| File | SHA-256 |
+| --- | --- |
+| `wave.ppm` | `9f86244e0ed236fd9f5060ac8f607e0c5bfb66626899509eccd898ee5a217cf2` |
+| `wave-1x1.ppm` | `2e65d59f7e31be12f9d6ed7aaf5e5ed55a38be970642034b95aed71c7789201b` |
+| `wave-7x5.ppm` | `a940a2417cb39d5782c9d45ec8d0abbe8f29384ee583fc14b01997af973980df` |
+| `wave-8x8.ppm` | `303d24a5b6a8b269c16687c0dfce83fa0065ccae5493e404eaba160c813130a1` |
+| `wave-16x16.ppm` | `41415cc6dced2c7d81fa9f14b124dea227fa574d5b7caa78896c2cc7cd4d4af0` |
+| `wave-17x17.ppm` | `9befacd21ee3740e1004324f6bbd99cd5b38d341cc1a28ed8712041ec89aecfc` |
+| `wave-33x9.ppm` | `39083b4cb7b176644c4daf4d5e726f8d3dc4ff9c914f1ce9ed9e34b08785108f` |
+
+The `.scans` files are scan scripts for `cjpeg -scans`, each with a comment saying what it makes.
+
+## The files make.sh makes
+
+`make.sh` encodes the sources with `cjpeg` from libjpeg-turbo 3.2.2, and refuses to run with any other version.
+It gives the same bytes each run. Each line of the script is a file and the switches that made it. By name:
+
+- **`444`, `422`, `420`, `440`:** the chroma layout, `cjpeg -sample` 1x1, 2x1, 2x2 and 1x2. `grey` is one channel,
+  and `rgb` is RGB stored as RGB, with an Adobe marker and no JFIF one.
+- **`-progressive`:** `cjpeg`'s default progressive scans, 10 for colour, 6 for grey and 14 for RGB.
+- **`-optimised`:** Huffman tables made for the file. **`-restart-…`:** restart markers every row of blocks, or
+  every 1, 2, 3 or 5 blocks.
+- **`-q1`, `-q50`, `-q100`:** the quality. `420-q1` has 16-bit quantisation tables, so it is extended sequential
+  (SOF1), the one such file; `420-q1-baseline` holds them to 8 bits.
+- **`-separate`, `-mixed`:** sequential files with a scan a component, or luma alone and the chroma interleaved.
+- **`-bands`, `-spectral`:** progressive files with narrow coefficient bands and three passes of successive
+  approximation (14 scans), or with spectral selection alone (5 scans).
+- **A size first (`17x17-420`):** the small source of that size, in each layout, grey, and 4:2:0 progressive.
+
+Files that differ only in how the same coefficients are coded decode to the same pixels and share a hash: `420`
+and its nine variants with other tables, restarts and scans do.
+
+## The four-channel files
+
+`cjpeg` writes none, so these are from ImageMagick 7.1.2-38:
+
+- **`ycck.jpg`:** `magick source/wave.ppm -colorspace CMYK -strip ycck.jpg`: Adobe YCCK (transform 2), all four
+  channels at full resolution, 29,891 bytes, SHA-256
+  `d45eae6587d40c8116bb143f4039ff68a0197abfc5261765f6db541353b850e5`.
+- **`cmyk.jpg`:** `ycck.jpg` with the Adobe marker's transform byte (at offset 17 of the file) changed from 2 to
+  0, so the same channels are read as CMYK with no colour transform. Its colours are wrong as a picture and right
+  as a test. SHA-256 `4b26ecd72f6ccae83e902d011589a2beee32b519e19a6a9e45abd2fc9385f07d`.
+- **`ycck-420.jpg`:** copied unchanged from kento's `tests/fixtures/great-wave-cmyk.jpg`: Adobe YCCK with the two
+  chroma channels at half resolution each way and K at full, 18,019 bytes, SHA-256
+  `739b572e42b2dd8fbccdc82b8921f9695362f26de255ef106179b151132b1555`.

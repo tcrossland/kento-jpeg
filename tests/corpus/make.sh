@@ -1,0 +1,69 @@
+#!/bin/sh
+# Makes the corpus's files from source/, with libjpeg-turbo 3.2.2's cjpeg. Run it from anywhere; it writes beside
+# itself. great-wave.jpg and ycck.jpg aren't made here: README.md says where they came from.
+set -eu
+cd "$(dirname "$0")"
+
+want="libjpeg-turbo version 3.2.2"
+have=$(cjpeg -version 2>&1 | head -1)
+case "$have" in
+  "$want"*) ;;
+  *) echo "make.sh needs cjpeg from $want, and found: $have" >&2; exit 1 ;;
+esac
+
+# make <name> <source> <cjpeg's switches>
+make() {
+  name=$1; source=$2; shift 2
+  cjpeg "$@" "source/$source.ppm" > "$name.jpg"
+}
+
+# each chroma layout, baseline and progressive
+make 444 wave -sample 1x1
+make 422 wave -sample 2x1
+make 420 wave -sample 2x2
+make 440 wave -sample 1x2
+make 444-progressive wave -sample 1x1 -progressive
+make 422-progressive wave -sample 2x1 -progressive
+make 420-progressive wave -sample 2x2 -progressive
+make 440-progressive wave -sample 1x2 -progressive
+
+# grey, and RGB stored as RGB
+make grey wave -grayscale
+make grey-progressive wave -grayscale -progressive
+make rgb wave -rgb
+make rgb-progressive wave -rgb -progressive
+
+# Huffman tables made for the file, and restart markers every row of blocks and every few blocks
+make 420-optimised wave -sample 2x2 -optimize
+make 420-restart-row wave -sample 2x2 -restart 1
+make 420-restart-3 wave -sample 2x2 -restart 3B
+make 444-restart-1 wave -sample 1x1 -restart 1B
+make 420-progressive-restart wave -sample 2x2 -progressive -restart 2B
+make grey-restart-5 wave -grayscale -restart 5B
+
+# the ends of the quality scale: quality 1 has 16-bit quantisation tables, so it is extended sequential, unless
+# -baseline holds them to 8 bits
+make 420-q1 wave -sample 2x2 -quality 1
+make 420-q1-baseline wave -sample 2x2 -quality 1 -baseline
+make 420-q50 wave -sample 2x2 -quality 50
+make 444-q100 wave -sample 1x1 -quality 100
+make 420-q100 wave -sample 2x2 -quality 100
+make 420-q100-progressive wave -sample 2x2 -quality 100 -progressive
+
+# scans of other shapes
+make 420-separate wave -sample 2x2 -scans source/separate.scans
+make 420-mixed wave -sample 2x2 -scans source/mixed.scans
+make 422-separate wave -sample 2x1 -scans source/separate.scans
+make 420-bands wave -sample 2x2 -scans source/bands.scans
+make 444-bands wave -sample 1x1 -scans source/bands.scans
+make 420-spectral wave -sample 2x2 -scans source/spectral.scans
+
+# small and odd sizes, in each layout the size bears on
+for size in 1x1 7x5 8x8 16x16 17x17 33x9; do
+  make "$size-444" "wave-$size" -sample 1x1
+  make "$size-422" "wave-$size" -sample 2x1
+  make "$size-420" "wave-$size" -sample 2x2
+  make "$size-440" "wave-$size" -sample 1x2
+  make "$size-420-progressive" "wave-$size" -sample 2x2 -progressive
+  make "$size-grey" "wave-$size" -grayscale
+done
