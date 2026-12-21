@@ -11,8 +11,9 @@ It reads baseline, extended sequential and progressive files: grey, YCbCr, RGB, 
 It is stricter than libjpeg-turbo. A file that breaks the format's rules is refused, where libjpeg-turbo warns or
 says nothing and decodes it, and no pixels are recovered from a damaged file.
 
-On an Apple M2 it takes 0.87 to 1.12 times as long as zune-jpeg 0.5.17 with its vector code off; x86_64 is not
-measured yet.
+On an Apple M2 it takes 0.87 to 1.12 times as long as zune-jpeg 0.5.17 with its vector code off, and 0.72 to
+1.11 times in Wasm; x86_64 is not measured yet. `cargo run --release --example time -- <file.jpg>...` times the
+two on any files.
 
 ## Use
 
@@ -54,5 +55,5 @@ it is damaged: a Huffman table has more codes than its lengths have room for (by
 
 ## Licence
 
-`Apache-2.0 AND IJG`; see [LICENSE](LICENSE). This software is based in part on the work of the Independent JPEG Group; see
-[NOTICE](NOTICE) and [licences/README.ijg](licences/README.ijg).
+`Apache-2.0 AND IJG`; see [LICENSE](LICENSE). This software is based in part on the work of the Independent
+JPEG Group; see [NOTICE](NOTICE) and [licences/README.ijg](licences/README.ijg).

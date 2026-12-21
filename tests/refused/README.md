@@ -1,14 +1,15 @@
 # Files that must be refused
 
-Each file here is one that `open`, or `decode` after it, must refuse, and `expected.txt` holds the whole message for each: the file's name, a
-colon, and what `Error`'s `Display` gives. `KENTO_JPEG_BLESS=1 cargo test --test open` writes it; read what
-changed before committing it. Other refusals no encoder will write are built from bytes in the tests of
-`src/header.rs` and in `tests/decode.rs`.
+Each file here is one that `open`, or `decode` after it, must refuse, and `expected.txt` holds the whole message
+for each: the file's name, a colon, and what `Error`'s `Display` gives. `KENTO_JPEG_BLESS=1 cargo test --test
+open` writes it; read what changed before committing it. Other refusals no encoder will write are built from
+bytes in the tests of `src/header.rs` and in `tests/decode.rs`.
 
-`make.sh` makes the files of real encodings, all but one, with `cjpeg` from libjpeg-turbo 3.2.2, from the corpus's sources and files
-(`../corpus/README.md` gives the picture and its licence), and refuses to run with any other version. Each line
-of the script is a file and what made it: kinds of JPEG that aren't read (arithmetic coding, lossless, 12-bit),
-chroma layouts that aren't read, files cut short or with a byte after their end, and a file that is no JPEG.
+`make.sh` makes the files of real encodings, all but one, with `cjpeg` from libjpeg-turbo 3.2.2, from the
+corpus's sources and files (`../corpus/README.md` gives the picture and its licence), and refuses to run with
+any other version. Each line of the script is a file and what made it: kinds of JPEG that aren't read
+(arithmetic coding, lossless, 12-bit), chroma layouts that aren't read, files cut short or with a byte after
+their end, and a file that is no JPEG.
 
 `ycck-k-smaller.jpg` is from ImageMagick 7.1.2-38, `magick ../corpus/source/wave.ppm -colorspace CMYK
 -sampling-factor 2x2 -strip ycck-k-smaller.jpg`: Adobe YCCK with its fourth channel at half resolution each way,

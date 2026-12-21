@@ -3,7 +3,7 @@
 kento-jpeg decodes a JPEG file to 8-bit RGB, and gives the same bytes for the same file on every platform. This
 page describes how the code is laid out and how each step keeps its output the same. What the crate reads and
 refuses, and why it exists, is in the [brief](brief.md). The rules every change must keep are under Invariants in
-[`CLAUDE.md`](../CLAUDE.md). The reasons behind the larger choices are in the [design decisions](design/README.md).
+[`CLAUDE.md`](../CLAUDE.md).
 
 Last updated 2026-12-21. The order it was built in, with the measurements behind its choices, is in the
 [plan](plans/decoder.md).
@@ -153,11 +153,10 @@ one there is no memory for when it asks for it. On a 32-bit machine such as Wasm
 
 So a sequential file with its channels in one scan takes 3 bytes a pixel, and a progressive one 5 (grey), 6
 (4:2:0), 7 (4:2:2 and 4:4:0), 9 (4:4:4) or 11 (four full channels). A sequential one in several scans takes 4.5
-(4:2:0), 5, 6 or 7. At kento's
-150-megapixel limit the worst are 1.35 GB for 4:4:4 and 1.65 GB for four full channels; at the largest size the
-format allows, 65,535 a side, 47 GB, which is what `Limits` is for. zune-jpeg holds the same two bytes a coefficient: measured on 2026-12-21, a 55.6-megapixel progressive
-4:4:4 file peaked at 496 MB against 501 MB by this formula, and a 125.8-megapixel 4:2:0 one at 744 MB against
-754 MB.
+(4:2:0), 5, 6 or 7. At kento's 150-megapixel limit the worst are 1.35 GB for 4:4:4 and 1.65 GB for four full
+channels; at the largest size the format allows, 65,535 a side, 47 GB, which is what `Limits` is for. zune-jpeg
+holds the same two bytes a coefficient: measured on 2026-12-21, a 55.6-megapixel progressive 4:4:4 file peaked
+at 496 MB against 501 MB by this formula, and a 125.8-megapixel 4:2:0 one at 744 MB against 754 MB.
 
 **Measured**, on 2026-12-21, on an Apple M2 with 24 GB, for a picture of 150 megapixels (12,000 × 12,500).
 `examples/worst_case.rs` makes the first file and times any other; the rest are a picture tiled and encoded by

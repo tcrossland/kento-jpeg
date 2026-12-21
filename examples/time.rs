@@ -1,5 +1,5 @@
-//! Times this decoder against the second oracle, zune-jpeg with its vector code off: the ratio the plan's speed
-//! target is about (docs/plans/decoder.md, Stage 6).
+//! Times this decoder against zune-jpeg 0.5.17 with its vector code off: the ratio the speed target in
+//! `docs/brief.md` is about.
 //!
 //!     cargo run --release --example time -- [--best <count>] <file.jpg>...
 //!
