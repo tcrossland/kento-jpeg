@@ -1,5 +1,5 @@
-//! Times the second oracle, zune-jpeg, on JPEG files, with its vector code on and off: the figures the decoder's
-//! speed is held to (docs/plans/decoder.md).
+//! Times zune-jpeg 0.5.17 on JPEG files, with its vector code on and off: the scalar figures are the ones the
+//! speed target in `docs/brief.md` is held to.
 //!
 //!     cargo run --release --example oracle_time -- <file.jpg>...
 //!

@@ -106,6 +106,13 @@ impl Jpeg<'_> {
     /// The picture's pixels: width × height × 3 bytes of RGB, rows from the top. No colour profile and no
     /// orientation the file asks for is applied.
     ///
+    /// # Memory
+    ///
+    /// Beside the file, decoding holds the pixels and a few megabytes of rows: 3 bytes a pixel for a sequential
+    /// file with its channels in one scan. A sequential file in several scans also holds its samples, 4.5 to 7
+    /// bytes a pixel in all. A progressive file also holds its coefficients, 5 bytes a pixel in all for grey, 6
+    /// to 9 for three channels and 11 for four. `most_pixels` in [`Limits`] is what bounds it.
+    ///
     /// # Errors
     ///
     /// - [`Error::NotRead`] if a marker after its first scan is one [`open`] doesn't read.

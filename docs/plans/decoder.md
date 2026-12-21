@@ -498,6 +498,13 @@ lets the compiler use vector registers for the same loops:
 
 ## Deviations
 
+- **The rest of the documentation audit, checks and review.** On `3d9b133`, macOS aarch64: `cargo build
+  --release`, `cargo test` (84 passed, and 1 doc-test), `cargo clippy --all-targets -- -D warnings`, `cargo fmt
+  --check` and `cargo doc --no-deps` with warnings and missing documentation denied, all clean. Review: light, on
+  `6013290..3d9b133`, with no `/code-review` before it. The reviewer (Sonnet, 15 s, 29,000 tokens) found no
+  Critical finding and no Warning, and made three Suggestions, none taken. After it, the brief's count of the
+  code's lines was corrected from about 2,550 to about 2,600: 2,576 before each file's tests, counted on this
+  branch.
 - **Documentation outside the stages, checks and review.** On `0f13e69`, macOS aarch64: `cargo build --release`,
   `cargo test` (84 passed, and 1 doc-test), `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and
   `cargo doc --no-deps` with warnings denied, all clean. Review: light, on `2341f9f..0f13e69`, with no

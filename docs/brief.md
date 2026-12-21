@@ -1,6 +1,7 @@
 # Brief: a JPEG decoder for kento
 
-2026-12-21. Status: accepted, with the plan's eight decisions settled the same day. The plan is [plans/decoder.md](plans/decoder.md).
+2026-12-21. Status: accepted, with the plan's eight decisions settled the same day. The plan is
+[plans/decoder.md](plans/decoder.md), and what was built is described in [architecture.md](architecture.md).
 
 ## What it is
 
@@ -15,9 +16,9 @@ aarch64, Linux aarch64 and x86_64, and Wasm.
 
 kento writes every pixel operation itself except decoding, and JPEG decoding is where that exception costs most.
 
-- **Someone else's release can move kento's output.** kento pins its decoder to one exact version, since a
-  decoder's rounding decides pixels and, along the edge between two close inks, which ink wins. Two patch releases
-  of the decoder it uses now differ on 4–46% of pixels where chroma is stored at half resolution (measured
+- **Someone else's release can move kento's output.** kento pins its decoder, zune-jpeg, to one exact version,
+  since a decoder's rounding decides pixels and, along the edge between two close inks, which ink wins. Two
+  patch releases of zune-jpeg differ on 4–46% of pixels where chroma is stored at half resolution (measured
   2026-12-21 on 18 files). Every move of the pin changes every trace of a JPEG.
 - **The exact pin reaches kento's users.** A project that needs a newer release of the same decoder can't add
   kento as a library.
@@ -101,15 +102,15 @@ that ends before every channel has its scan. So is a coefficient past 16 bits.
 - Memory is a stated function of the header. A baseline file with all its channels in one scan is decoded a row
   of blocks at a time. A progressive file must hold its coefficients, two bytes a sample: 900 MB for 150
   megapixels at 4:4:4, beside the 450 MB of output. A sequential file that spreads its channels over several
-  scans holds its samples, a byte each. The caller's one pixel limit covers every kind: kento takes as much for a progressive file
-  today.
+  scans holds its samples, a byte each. The caller's one pixel limit covers every kind: kento takes as much for
+  a progressive file today.
 - Every refusal says what was wrong in plain words, and where in the file.
 
 **Performant.**
 
 - The target is a decode time within 1.2× of zune-jpeg 0.5.17 with its vector code off, on the same machine,
-  for baseline and progressive files, on aarch64 and x86_64. The figure is a judgement, not a measurement; Stage 0
-  measures what share of a kento trace decoding takes, which says how much the target matters.
+  for baseline and progressive files, on aarch64 and x86_64. The figure is a judgement, not a measurement.
+  Decoding is 3–16% of a kento trace, as the plan measured, which says how much the target matters.
 - The means are the scalar ones: a 64-bit bit buffer refilled in bulk, table-driven Huffman decoding that takes
   most symbols in one lookup, the IDCT's exact shortcuts for blocks and columns with no AC coefficients, and
   upsampling and colour conversion a row at a time into the output.
@@ -123,14 +124,14 @@ file. Reading a file a piece at a time. PNG, which stays with the decoder kento 
 ## Licence
 
 The crate's licence expression is `Apache-2.0 AND IJG`: its own code is Apache-2.0, as kento is, and what
-follows libjpeg-turbo's is under the IJG licence too. Decoding to libjpeg-turbo's exact pixels means repeating its fixed-point
-arithmetic (the IDCT's constants and rounding, the upsampling filters, the colour tables). Those parts are
-translated from libjpeg-turbo's source, each named in `NOTICE` with its copyright holders, and the rest is
-written from the JPEG standard (ITU-T T.81). The crate carries the notice
-the IJG licence asks of software based on the IJG's: its `README.ijg`, unaltered, in `licences/`, and the
-sentence "This software is based in part on the work of the Independent JPEG Group" in `NOTICE` and the README.
-Both of libjpeg-turbo's licences, the IJG licence and a 3-clause BSD licence, are permissive (read from
-libjpeg-turbo 3.2.2's `LICENSE.md` and `README.ijg` on 2026-12-21).
+follows libjpeg-turbo's is under the IJG licence too. Decoding to libjpeg-turbo's exact pixels means repeating
+its fixed-point arithmetic (the IDCT's constants and rounding, the upsampling filters, the colour tables). Those
+parts are translated from libjpeg-turbo's source, each named in `NOTICE` with its copyright holders, and the
+rest is written from the JPEG standard (ITU-T T.81). The crate carries the notice the IJG licence asks of
+software based on the IJG's: its `README.ijg`, unaltered, in `licences/`, and the sentence "This software is
+based in part on the work of the Independent JPEG Group" in `NOTICE` and the README. Both of libjpeg-turbo's
+licences, the IJG licence and a 3-clause BSD licence, are permissive (read from libjpeg-turbo 3.2.2's
+`LICENSE.md` and `README.ijg` on 2026-12-21).
 
 ## What it costs
 
@@ -140,7 +141,7 @@ libjpeg-turbo 3.2.2's `LICENSE.md` and `README.ijg` on 2026-12-21).
 - Every kento trace of a JPEG changes once, when kento takes the decoder up, since kento's pinned decoder doesn't
   give the reference pixels. kento's stage hashes and expected traces are made again then, and its callers'
   committed traces with them.
-- An estimate of 1,500 to 2,500 lines with tests apart; nothing has been prototyped.
+- The code itself. The estimate was 1,500 to 2,500 lines with tests apart, and `src/` came to about 2,600.
 
 ## Done when
 

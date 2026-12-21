@@ -13,21 +13,48 @@ pub enum Error {
     NotJpeg,
     /// A JPEG of a kind that isn't read: `why` names the kind, and `at` is the byte offset of the segment that
     /// says so.
-    NotRead { why: String, at: usize },
+    NotRead {
+        /// The kind of JPEG it is.
+        why: String,
+        /// The byte offset of the segment that says so.
+        at: usize,
+    },
     /// The picture is over the limits the file was opened with. `at` is the byte offset of the frame header, which
     /// gives its size.
-    TooLarge { width: u32, height: u32, at: usize },
+    TooLarge {
+        /// The picture's width in pixels.
+        width: u32,
+        /// The picture's height in pixels.
+        height: u32,
+        /// The byte offset of the frame header.
+        at: usize,
+    },
     /// The file ends before the picture does, or doesn't end where the picture does. `at` is the byte offset of
     /// what the file ends inside, or the file's length.
-    CutShort { why: String, at: usize },
+    CutShort {
+        /// How the file ends wrongly.
+        why: String,
+        /// The byte offset of what the file ends inside, or the file's length.
+        at: usize,
+    },
     /// The file breaks the format's rules, or a block of it has samples past the range that has reference pixels.
     /// `at` is the byte offset of the segment at fault. In a scan's data it is the byte holding the next unread bit
     /// when the fault was found, or the start of the block for a block out of range. In a progressive file that is
     /// the marker of the last scan of the block's channel.
-    Damaged { why: String, at: usize },
+    Damaged {
+        /// The rule broken, or the bound a block passes.
+        why: String,
+        /// The byte offset of the fault.
+        at: usize,
+    },
     /// Decoding the file would take more work than is allowed whatever its size, or more memory than there is. `at`
     /// is the byte offset of the segment that passes the limit.
-    TooMuchWork { why: String, at: usize },
+    TooMuchWork {
+        /// The limit passed.
+        why: String,
+        /// The byte offset of the segment that passes it.
+        at: usize,
+    },
 }
 
 impl fmt::Display for Error {
