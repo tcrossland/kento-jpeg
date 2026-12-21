@@ -263,4 +263,5 @@ coefficients is the same idea, a column at a time.
   several channels' later DC bits that names a DC table never defined, which such a scan doesn't use. `fuzz/`'s own test
   runs 3,000 made files without a fuzzer.
 - **CI:** build, test, clippy and fmt on macOS aarch64, Linux aarch64, Linux x86_64 and `wasm32-wasip2` under
-  Wasmtime, with overflow checks on. A job runs each fuzz target for an hour twice a week.
+  Wasmtime, with overflow checks on; the Wasm tests run with `simd128` off and on. A job runs each fuzz target for an
+  hour twice a week.

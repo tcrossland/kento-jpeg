@@ -93,3 +93,9 @@ jobs:
         env:
           CARGO_TARGET_WASM32_WASIP2_RUNNER: wasmtime run --dir ${{ github.workspace }}::${{ github.workspace }}
         run: cargo test --locked --target wasm32-wasip2 --profile checked
+      - name: Test, in Wasm with simd128 on, as the README advises
+        # The compiler makes vector code of the decoder's loops, which must give the same pixels.
+        env:
+          CARGO_TARGET_WASM32_WASIP2_RUNNER: wasmtime run --dir ${{ github.workspace }}::${{ github.workspace }}
+          CARGO_TARGET_WASM32_WASIP2_RUSTFLAGS: -C target-feature=+simd128
+        run: cargo test --locked --target wasm32-wasip2 --profile checked
