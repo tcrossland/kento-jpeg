@@ -434,6 +434,35 @@ fn runs_of_blocks_end_with_their_scan_or_interval() {
 }
 
 #[test]
+fn a_run_of_blocks_in_a_refining_scan_still_holds_their_later_bits() {
+    let dc = ([0, 0, 0, 0], &[(0, 5); 4][..]);
+    // AC 1 of the blocks down to bit 1: 1, -1, 0 and -1
+    let first = [
+        (ac(0, 1), Some((1, 1))),
+        (ac(0, 1), Some((0, 1))),
+        (ac(0, 0), None),
+        (ac(0, 1), Some((0, 1))),
+    ];
+    let first: Vec<(u32, u32)> = first
+        .into_iter()
+        .flat_map(|(code, sign)| match sign {
+            Some(sign) => vec![code, sign, ac(0, 0)],
+            None => vec![code],
+        })
+        .collect();
+    // a run of all four blocks, then a bit for each of the three values
+    let bits = [ac(2, 0), (0, 2), (1, 1), (1, 1), (0, 1)];
+    let (made, _) = passes(
+        4,
+        &[],
+        &[dc, ([1, 63, 0, 1], &first), ([1, 63, 1, 0], &bits)],
+    );
+    let same = [3, -3, 0, -2].map(|value| block(&[(0, 1, value)]));
+    assert!(decode(&made).is_ok());
+    assert_eq!(decode(&made), decode(&grey(4, &ONES, &same)));
+}
+
+#[test]
 fn a_progressive_scans_data_that_breaks_the_rules_is_refused() {
     let first = |low: u8| -> Pass<'static> { ([1, 5, 0, low], &[(1, 9), (1, 1), (0, 9)]) };
     let past = "a block has coefficients past the last its scan codes";

@@ -208,7 +208,8 @@ mod tests {
 
     #[test]
     fn an_ac_code_gives_its_run_and_value_by_either_lookup() {
-        // seven codes of three bits: values of 1, 6 and 7 bits, a run of 16, the end, the end of 4 or more, and one of 15
+        // seven codes of three bits: values of 1, 6 and 7 bits, a run of 16, the end of a block, the end of a run
+        // of 4 to 7 blocks, and a value of 15 bits
         let mut counts = [0; 16];
         counts[2] = 7;
         let table = AcTable::of(&Huffman {

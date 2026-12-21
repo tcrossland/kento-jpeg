@@ -392,6 +392,12 @@ against 52.0 (0.99). Both are inside Stage 6's target. Sequential files are as t
 
 ## Deviations
 
+- **Stage 4, review.** Thorough, on `a98def4..2a73bce`. `/code-review high` found nothing it graded important. The
+  reviewer (Sonnet, 10 min 5 s, 133,000 tokens) found no Critical finding and no Warning, and made three Suggestions,
+  all taken: the doc of `Error::Damaged`, the architecture's list of what is changed in place, and long lines. It
+  matched 1,240 more progressive files and some 1,500 damaged ones that decode to `djpeg`, and named a gap in the
+  tests, a run of blocks in a refining scan, which now has one. With those changes in, the build, the three test
+  runs (79 passed each), clippy natively and for `wasm32-wasip2`, and `cargo fmt --check` are clean.
 - **Stage 4, checks run.** On `c82f232`, macOS aarch64: `cargo build --release`, `cargo test`, `cargo test --profile
   checked` and `cargo test --target wasm32-wasip2 --profile checked` under Wasmtime (78 passed each), `cargo clippy
   --all-targets -- -D warnings` natively and for `wasm32-wasip2`, the same for `fuzz/`, `cargo fmt --check` and

@@ -20,7 +20,8 @@ pub enum Error {
     CutShort { why: String, at: usize },
     /// The file breaks the format's rules, or a block of it has samples past the range that has reference pixels.
     /// `at` is the byte offset of the segment at fault. In a scan's data it is the byte holding the next unread bit
-    /// when the fault was found, or the start of the block for a block out of range.
+    /// when the fault was found, or the start of the block for a block out of range. In a progressive file that is
+    /// the marker of the last scan of the block's channel.
     Damaged { why: String, at: usize },
     /// Decoding the file would take more work than is allowed whatever its size, or more memory than there is. `at`
     /// is the byte offset of the segment that passes the limit.

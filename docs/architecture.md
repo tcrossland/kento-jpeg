@@ -66,8 +66,9 @@ rest. A caller that wants to refuse a size in its own words reads `width` and `h
 | `upsample.rs` | Chroma rows to full size | 3 |
 
 Each module's function is pure: it takes its inputs and returns its result or an `Error`, and holds no state
-between calls. The one thing passed along and changed is `Bits`, the place in a scan's data, which lives in the
-loop of `scan::sequential`.
+between calls, but for two things passed along and changed. `Bits`, the place in a scan's data, lives in the loops
+of `scan::sequential` and `scan::progressive`. The coefficients of a progressive file live in `decode`, and
+`scan::progressive` adds each scan to them in place.
 
 **Bits.** `Bits` keeps up to 64 bits of the data, and `fill` tops it up 4 to 7 bytes at a time where the next 8
 hold no 0xFF, else a byte at a time with the stuffed zeros dropped. A marker stops it. Bits past the end read as
@@ -91,12 +92,12 @@ was found at. Every refusal is one of these, never a panic.
 | `Damaged { why, at }` | The file breaks the format's rules, or a block leaves the range that has reference pixels | `it is damaged: <why> (byte <at>)` |
 | `TooMuchWork { why, at }` | The file has more than `MOST_SCANS` scans, or decoding it takes more memory than there is | `it would take too much work: <why> (byte <at>)` |
 
-`at` is the offset of the marker of the segment at fault, or the file's length where the file's end is the fault.
-In a scan's data it is the byte holding the next unread bit, which is the code itself for bits that match no code,
-and after the code for one that means nothing or runs past the last coefficient its scan codes. Where the data ends too soon it
-is the end of the data, and where a block is out of range the start of the block. A progressive file's blocks
-are only checked for that once every scan is read, so it is the marker of the last scan of the block's channel.
-`NotJpeg` has none: its fault is the file's first bytes.
+`at` is the offset of the marker of the segment at fault, or the file's length where the file's end is the
+fault. In a scan's data it is the byte holding the next unread bit, which is the code itself for bits that match
+no code, and after the code for one that means nothing or runs past the last coefficient its scan codes. Where
+the data ends too soon it is the end of the data, and where a block is out of range the start of the block. A
+progressive file's blocks are only checked for that once every scan is read, so it is the marker of the last
+scan of the block's channel. `NotJpeg` has none: its fault is the file's first bytes.
 `tests/refused/expected.txt` holds the whole message for each file there.
 
 The header reader refuses some files libjpeg-turbo 3.2.2 decodes. Where libjpeg-turbo warns: bytes between
