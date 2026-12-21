@@ -1,0 +1,283 @@
+# Plan: the decoder
+
+2026-12-21. The brief is [../brief.md](../brief.md): what the crate is, the reference pixels, what is read and
+refused, and the requirements. This plan is how it gets built.
+
+**Current stage:** 0, done but for the open decisions, which wait on the user, and the x86_64 timings.
+
+## Shape
+
+One crate, `kento-jpeg`, with no dependencies. A module a step, each a pure function of its inputs:
+
+| Module | What it does |
+| --- | --- |
+| `header` | Markers and segments to a checked description of the picture: frame, tables, scans, colour |
+| `bits` | The entropy-coded bytes as bits: stuffing removed, restart markers found |
+| `huffman` | Tables built from a DHT segment, and symbols decoded through them |
+| `scan` | A scan's coefficients, sequential or progressive, into blocks |
+| `idct` | A block of coefficients to 64 samples |
+| `upsample` | Chroma rows to full size |
+| `colour` | Planes to RGB |
+| `lib` | The limits, the errors and the two entry points |
+
+The public surface is small:
+
+```rust
+pub struct Limits { pub most_side: u32, pub most_pixels: u64 }
+
+/// Reads the headers up to the first scan. Nothing proportional to the picture is allocated.
+pub fn open(file: &[u8], limits: Limits) -> Result<Jpeg<'_>, Error>;
+
+impl Jpeg<'_> {
+    pub fn width(&self) -> u32;
+    pub fn height(&self) -> u32;
+    /// Width × height × 3 bytes of RGB, rows from the top.
+    pub fn decode(self) -> Result<Vec<u8>, Error>;
+}
+```
+
+`Error` is an enum (not a JPEG, not read and why, too large, cut short, damaged and where, too much work) whose
+`Display` is the message a user reads. `open` then `decode` lets a caller check the size in its own words between
+the two, as kento does.
+
+## Tests, from the first stage
+
+- **The corpus** (`tests/corpus/`): small files made with `cjpeg` and `jpegtran` from libjpeg-turbo 3.2.2, one
+  for each thing read: each sampling layout, grey, RGB, CMYK and YCCK, baseline and progressive, optimised and
+  standard Huffman tables, restart intervals, odd sizes (1 × 1, sides not a multiple of 8 or 16), qualities from 1
+  to 100, and non-interleaved sequential scans. A README gives each file's source, licence and the command that
+  made it. `tests/corpus/expected.sha256` holds the hash of `djpeg`'s output for each, made by a script that
+  refuses to run against any other `djpeg` version.
+- **The refusals** (`tests/refused/`): a file for each row of the brief's "Refused" column, and for each limit,
+  with the message it must give.
+- **The second oracle**: zune-jpeg 0.5.17, vector code off, as a dev-dependency. Every corpus file must decode
+  the same through both.
+- **Fuzzing** (`fuzz/`, a workspace of its own): `open_decode`, any bytes decoded or refused with no panic, from
+  Stage 1; `agree`, added in Stage 5.
+- **CI**: build, test, clippy and fmt on macOS aarch64, Linux aarch64, Linux x86_64 and `wasm32-wasip2` under
+  Wasmtime, with overflow checks on.
+
+## Stages
+
+Each stage ends with its tests passing on all four platforms. Model suggestions are judgements, not from
+measured runs.
+
+### Stage 0: settle the reference and set the repository up
+
+- [x] `git init`, `Cargo.toml` (Apache-2.0, edition 2024, Rust 1.100.0, `forbid(unsafe_code)`),
+      `clippy.toml` refusing floats, CI on the four platforms, a changelog, `CLAUDE.md` with the invariants
+      from the brief's requirements.
+- [x] Read libjpeg-turbo's `LICENSE.md` and zune-jpeg's licence files; write the notices the crate must carry.
+- [x] Build the corpus and `expected.sha256`. Confirm from `djpeg`'s output, not from memory, which layouts get
+      smooth upsampling. What it does at a picture's edges is left to Stage 3 (Deviations).
+- [x] Confirm zune-jpeg 0.5.17, vector code off, gives every corpus hash. Where it doesn't, the committed hash
+      wins and the file is listed as one the second oracle can't check.
+- [ ] Time decoding inside a kento trace on the bench's originals: decode's share of the run, and zune-jpeg's
+      time with vector code on and off, on aarch64 and x86_64. These are the figures Stage 6 is held to.
+      Done on aarch64; x86_64 is not measured, for want of a machine (Stage 0's results).
+- [ ] Settle the open decisions below and record them in the brief.
+
+**Model:** Fable 5.2. The stage is small, but its decisions fix what every later stage is checked against. The
+scaffolding alone would suit Sonnet 5.5.
+
+### Stage 1: headers and limits
+
+- [ ] `header`: SOI, APP0 (JFIF), APP14 (Adobe), DQT, DHT, DRI, SOF0–2, SOS, COM and other APPn skipped by
+      length, EOI. Every length checked against the bytes left; every index (table, component) checked where it
+      is read.
+- [ ] The frame checked whole: 8-bit, 1, 3 or 4 components, sampling factors one of the layouts read, a scan's
+      components and tables defined, a progressive scan's spectral and approximation fields valid and in an order
+      that finishes each coefficient once.
+- [ ] The colour rule (grey, YCbCr, RGB, CMYK, YCCK from the component count, the Adobe transform flag and the
+      component ids), as libjpeg-turbo decides it.
+- [ ] `Limits`, the scan limit, and the memory a picture needs worked out from the frame, with the bound for a
+      progressive file derived and written into the docs. Decide here whether progressive files get a lower
+      pixel limit.
+- [ ] `open` and the `open_decode` fuzz target, which at this stage only parses.
+
+**Model:** Opus 5.5. The design is settled, but a parser of untrusted bytes has many places to get subtly wrong.
+Sonnet 5.5 if the refusal files are written first and each check has a test.
+
+### Stage 2: baseline, at full resolution
+
+- [ ] `bits`: a 64-bit buffer refilled several bytes at a time, byte stuffing, a marker in the data stops the
+      refill, and reading past the scan's end is an error, never zeros.
+- [ ] `huffman`: tables built and validated (code lengths that overflow the code space refused), a one-lookup
+      table for short codes with the slow path for long ones, and a combined lookup for an AC symbol's run, size
+      and value.
+- [ ] `scan`, sequential: DC prediction, AC run-lengths, a coefficient index past 63 refused, restart intervals
+      with the marker's number checked.
+- [ ] `idct`: libjpeg-turbo's accurate integer IDCT step for step, dequantising as it goes, with its exact
+      shortcut for a column of zero AC coefficients. Unit tests on single-block files against `djpeg`.
+- [ ] `colour`: grey to RGB, YCbCr to RGB in libjpeg-turbo's fixed point, RGB copied.
+- [ ] Grey, 4:4:4 and RGB corpus files, baseline, match their hashes.
+
+**Model:** Opus 5.5. Each part is well specified and the hash says pass or fail, but a failing hash doesn't say
+which part is wrong; the single-block IDCT tests are what make Sonnet 5.5 plausible here.
+
+### Stage 3: chroma upsampling and four components
+
+- [ ] `upsample`: the smooth filters for 4:2:2, 4:2:0 and 4:4:0, a row at a time, with libjpeg-turbo's rounding
+      (the alternating bias) and its edge rule. A baseline file keeps only the rows of samples the filter needs.
+- [ ] Non-interleaved sequential scans, and pictures whose sides aren't a multiple of the block size.
+- [ ] CMYK and YCCK to RGB with the arithmetic the brief gives.
+- [ ] Every baseline corpus file matches its hash.
+
+**Model:** Sonnet 5.5. One place to change and a hash to match. Move to Opus 5.5 if the edges of odd-sized
+pictures won't match.
+
+### Stage 4: progressive
+
+- [ ] The coefficient store for a whole picture, allocated only after the memory check.
+- [ ] DC first and refinement scans; AC first scans with end-of-band runs; AC refinement scans, with their
+      correction bits and the zero-run counting that skips coefficients already nonzero.
+- [ ] End-of-band runs across restart intervals and at a scan's end; a run left over is an error.
+- [ ] The whole-file check that every coefficient of every component was finished, else the file is refused.
+- [ ] Every corpus file matches its hash, with scan scripts from `cjpeg`'s default, `jpegtran -scans` with a
+      hand-written script, and one scan per coefficient band.
+
+**Model:** Opus 5.5, moving to Fable 5.2 if AC refinement won't match after a first attempt. It is the part of
+the standard most often got wrong, and the errors are small and far from their cause.
+
+### Stage 5: hardening
+
+- [ ] The `agree` fuzz target: whenever `kento-jpeg` accepts a file, zune-jpeg 0.5.17 in strict mode must accept
+      it and give the same pixels. Seeded from the corpus. If mutation alone rarely yields accepted files, add a
+      small test-only writer in the fuzz crate that turns fuzz input into a valid file (tables, layout, scan
+      script and coefficients chosen by the input).
+- [ ] Limits under test: a file at each limit is read and one past it refused, from the header where the brief
+      says so. The scan limit's worst case timed and recorded.
+- [ ] A run of both targets for an agreed time (proposed: 24 CPU-hours each), and a scheduled fuzz job in CI.
+- [ ] Every `Error` message read through once for plain words; every public item documented with its `# Errors`.
+
+**Model:** Opus 5.5. The fuzz targets are simple; judging what a disagreement means is not.
+
+### Stage 6: speed
+
+- [ ] A bench (`benches/` or an example) over kento's originals, a progressive set and a 100-megapixel file,
+      against zune-jpeg 0.5.17 with vector code off, on aarch64 and x86_64.
+- [ ] Profile, then tune what the profile names. Candidates: the Huffman tables' widths, the IDCT's sparse
+      shortcuts, colour conversion by table or by multiply, bounds checks the compiler can't remove from the
+      inner loops (fixed-size arrays and chunked iteration, never `unsafe`).
+- [ ] Every corpus hash unchanged after each change, and the fuzz targets run again at the end.
+- [ ] The result against the 1.2× target recorded here; a shortfall is the user's to accept or not.
+
+**Model:** Fable 5.2. It is a trial with no fixed answer, and each change must keep the pixels exact.
+
+### Stage 7: kento takes it up
+
+Work in kento's repository, under a plan of its own there, since it changes the decoding exception in kento's
+invariants.
+
+- [ ] `kento-jpeg` published (the user cuts the release), and kento depends on it in place of zune-jpeg, which
+      stays as a dev-dependency for comparison.
+- [ ] `src/decode.rs`: `jpeg` calls `open`, `within`, `decode`; the end-of-image check and the `Simd` switch go,
+      with the test that compares vector code on and off.
+- [ ] Stage hashes and expected traces made again and looked at; the changelog says every trace of a JPEG
+      changes and why; callers' committed traces remade.
+- [ ] kento's `CLAUDE.md`, architecture and fuzz target updated: the decoding exception is PNG alone.
+
+**Model:** Sonnet 5.5 for the swap, which is mechanical. Opus 5.5 to look at what the remade traces changed.
+
+## Open decisions
+
+For Stage 0, each with the brief's proposal:
+
+1. **Unfinished progressive files:** refuse (proposed), or decode what is stored without libjpeg-turbo's
+   smoothing.
+2. **Bytes after the end-of-image marker:** refuse (proposed, as kento does now), or ignore.
+3. **4:1:1 and other layouts:** refuse (proposed), or read with libjpeg-turbo's plain replication.
+4. **CMYK:** read with zune-jpeg 0.5.17's arithmetic (proposed), or refuse for want of a libjpeg-turbo reference.
+5. **The scan limit:** 100 (proposed), checked against the scan counts real encoders write.
+6. **Progressive memory:** kento's 150-megapixel limit for all files, or a lower one for progressive.
+7. **kento's step between:** kento may move its pin to zune-jpeg 0.5.17 before Stage 7, so its traces change
+   early and the swap moves no hash, or wait and change once at the swap (proposed: wait, unless a release
+   that changes traces anyway comes first).
+
+8. **A four-channel file's layout:** found in Stage 0. ImageMagick writes YCCK with K at luma's resolution and
+   the chroma halved (`ycck-420.jpg`), and with `-sampling-factor 2x2` writes K at half resolution too. Proposed:
+   read the first, where K is stored as luma is, and refuse a file whose K is stored smaller.
+
+## Stage 0's results
+
+Measured 2026-12-21 on an Apple M2 (macOS aarch64), with libjpeg-turbo 3.2.2 and Rust 1.100.0.
+
+**Licences, each read from its own file.**
+
+- libjpeg-turbo 3.2.2 (`LICENSE.md` and `README.ijg`): the IJG licence covers the libjpeg library and so the
+  arithmetic the decoder repeats; the 3-clause BSD licence covers the TurboJPEG API and the build system, none
+  of which the decoder draws on. Both are permissive. The IJG licence's terms apply to "any software derived
+  from or based on the IJG code": source must be accompanied by `README.ijg` unaltered, and documentation must say
+  the software is based in part on the work of the Independent JPEG Group. The crate carries both
+  (`licences/README.ijg`, `NOTICE`, the README), taking the cautious reading that matching the arithmetic makes
+  it based on that code.
+- zune-jpeg 0.5.17: MIT OR Apache-2.0 OR Zlib. sha2 0.11.3: MIT OR Apache-2.0. Both are dev-dependencies only.
+
+**The corpus.** 70 files: 66 made by `cjpeg` in `make.sh`, `great-wave.jpg` from kento, and three four-channel
+files. `expected.sha256` has 67 hashes from `djpeg -rgb -ppm`; `expected-four.sha256` has the other three, from
+zune-jpeg 0.5.17, since `djpeg` refuses to give RGB for a four-channel file ("Unsupported color conversion
+request").
+
+**Smooth upsampling.** `djpeg` against `djpeg -nosmooth`, on the 201 × 135 source encoded at each layout
+`cjpeg -sample` accepts:
+
+| Layout (`-sample`) | Pixels that differ, of 27,135 | Smooth upsampling |
+| --- | --- | --- |
+| 1x1 (4:4:4) | 0 | none needed |
+| 2x1 (4:2:2) | 13,106 | yes |
+| 1x2 (4:4:0) | 14,842 | yes |
+| 2x2 (4:2:0) | 16,628 | yes |
+| 4x1 (4:1:1), 1x4, 4x2, 2x4, 3x1, 1x3 | 0 | no: plain replication |
+
+So the three layouts the brief reads are the three libjpeg-turbo smooths, and a file in any other layout would
+need a second, unsmoothed path.
+
+**The second oracle.** zune-jpeg 0.5.17 with its vector code off gives all 67 `djpeg` hashes, natively and in
+`wasm32-wasip2` under Wasmtime 51.0.2. No file is listed as one it can't check. Files that differ only in how
+the same coefficients are coded (tables, restarts, scans, progressive or not) share a hash, as they should.
+
+**Timings.** Best of five decodes by `examples/oracle_time.rs`, in milliseconds; kento 0.7.0's trace at the
+bench's medium level, best of three. kento decodes with zune-jpeg 0.5.15 and its vector code on, so decode's
+share is that column over the trace.
+
+| Original | Megapixels | Kind | 0.5.15 vector | 0.5.17 vector | 0.5.17 scalar | Trace | Decode's share |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| mona-lisa | 5 | 4:2:0 | 25 | 20 | 24 | 846 | 3% |
+| madame-x | 9 | 4:4:4 | 30 | 22 | 31 | 1,088 | 3% |
+| mada-primavesi | 11 | 4:2:0 | 44 | 35 | 42 | 1,012 | 4% |
+| young-woman | 13 | 4:2:0 | 41 | 34 | 41 | 842 | 5% |
+| red-fuji | 10 | 4:2:0 | 37 | 30 | 36 | 693 | 5% |
+| great-wave | 10 | 4:4:4 | 37 | 29 | 40 | 666 | 6% |
+| harvesters | 10 | 4:2:0 | 37 | 29 | 36 | 660 | 6% |
+| grande-jatte-study | 2 | 4:2:0 | 20 | 17 | 18 | 315 | 6% |
+| takiyasha (three) | 7 | 4:2:0 | 28 | 22 | 26 | 385–431 | 6–7% |
+| dance-class | 14 | 4:4:4 | 72 | 56 | 76 | 920 | 8% |
+| glittering-sea | 55 | 4:4:4 | 252 | 196 | 274 | 2,237 | 11% |
+| rhinoceros | 11 | 4:2:0 | 40 | 32 | 39 | 350 | 11% |
+| sailing-boats-evening | 125 | 4:2:0 | 336 | 268 | 334 | 2,919 | 12% |
+| sailing-boats-mist | 127 | 4:2:0 | 359 | 286 | 352 | 2,786 | 13% |
+| sailing-boats-night | 125 | 4:2:0 | 388 | 306 | 379 | 2,898 | 13% |
+| sudden-shower | 2 | 4:4:4 progressive | 64 | 71 | 73 | 397 | 16% |
+| wheat-field | 12 | 4:4:4 | 86 | 70 | 83 | 522 | 16% |
+
+- Decoding is 3–16% of a trace.
+- zune-jpeg 0.5.17's scalar code takes 1.03–1.40 times its vector code, most at 4:4:4, and is within 9% either
+  way of 0.5.15's vector code, which is what kento runs today.
+- A decoder at the brief's target, 1.2 times 0.5.17's scalar time, would make these traces 1–6% slower than
+  kento 0.7.0's, the progressive file the worst.
+- x86_64 is not measured. CI's runners can show a ratio but not a steady time; a run on an x86_64 machine is
+  owed before Stage 6 is judged.
+
+## Deviations
+
+- **Stage 0, the reference command.** The hashes are of `djpeg -rgb -ppm`, not `djpeg` with no options: `-rgb`
+  makes a grey file's output three channels, which the decoder's output always is, and changes nothing else.
+- **Stage 0, the edges.** What libjpeg-turbo's upsampling does at a picture's edges can't be read off `djpeg`'s
+  output alone, and Homebrew ships no source. The corpus has odd-sized files in every layout, down to 1 × 1,
+  which fix the answer; Stage 3 writes the rule down when it matches them.
+- **Stage 0, floats.** `clippy.toml` refuses the types `f32` and `f64` and `src/lib.rs` denies float arithmetic,
+  in place of a list of float methods: the decoder has no use for a float at all.
+- **Stage 0, checks run.** On the tree of the commit that adds the corpus, macOS aarch64: `cargo build --release`,
+  `cargo test` (3 passed), `cargo test --profile checked` (3 passed), `cargo test --target wasm32-wasip2` under
+  Wasmtime 51.0.2 (3 passed), `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`, all clean.
+  CI has not run: the repository has no remote.

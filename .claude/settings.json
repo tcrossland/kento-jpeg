@@ -1,0 +1,5 @@
+{
+  "env": {
+    "MINNEL_CHECK_COMMAND": "case \"$MINNEL_EDITED_FILE\" in *.rs) rustfmt --check --edition 2024 \"$MINNEL_EDITED_FILE\" ;; esac"
+  }
+}

@@ -1,0 +1,127 @@
+# Brief: a JPEG decoder for kento
+
+2026-12-21. Status: proposed. The plan is [plans/decoder.md](plans/decoder.md).
+
+## What it is
+
+`kento-jpeg` is a Rust crate that decodes a JPEG file to 8-bit RGB. It is scalar, written in integers, has no
+dependencies and no `unsafe`, and gives the same bytes on every platform. A file is either decoded to exactly the
+reference pixels or refused with a reason; there is no best effort in between.
+
+Its first user is kento, which traces scanned artwork to vector shapes and promises byte-identical output on macOS
+aarch64, Linux aarch64 and x86_64, and Wasm.
+
+## Why
+
+kento writes every pixel operation itself except decoding, and JPEG decoding is where that exception costs most.
+
+- **Someone else's release can move kento's output.** kento pins its decoder to one exact version, since a
+  decoder's rounding decides pixels and, along the edge between two close inks, which ink wins. Two patch releases
+  of the decoder it uses now differ on 4–46% of pixels where chroma is stored at half resolution (measured
+  2026-12-21 on 18 files). Every move of the pin changes every trace of a JPEG.
+- **The exact pin reaches kento's users.** A project that needs a newer release of the same decoder can't add
+  kento as a library.
+- **The decoder is the largest body of code kento doesn't control.** The current release of it is about 25,900
+  lines, with vector paths chosen at run time by CPU feature, which CI covers only as far as its runners' CPUs go.
+  kento needs perhaps a twentieth of that.
+- **Scalar costs little.** With the current decoder's vector code off, decoding took 3–15% longer on Apple silicon
+  (x86_64 not measured), and the Wasm build has no vector path in the decoder today.
+
+## The reference
+
+The pixels are libjpeg-turbo's: what `djpeg` 3.2.2 writes with no options, which is the accurate integer IDCT
+(`JDCT_ISLOW`), smooth ("fancy") chroma upsampling and its fixed-point YCbCr conversion. That is the output most
+other software gives for the same file, so a trace made from kento's pixels can be compared with a picture made
+elsewhere, and there is a second implementation to test against that isn't this one.
+
+- The reference is fixed as committed hashes of `djpeg`'s output for each file in the test corpus, not as a
+  library linked into the tests. A newer libjpeg-turbo doesn't move it.
+- zune-jpeg 0.5.17 gave libjpeg-turbo 3.2.2's pixels on all 18 files measured on 2026-12-21. It serves as a second
+  oracle, in tests and under the fuzzer, as a dev-dependency only.
+- **CMYK has no libjpeg-turbo reference**, since libjpeg-turbo gives CMYK and stops there. kento reads Adobe CMYK
+  and YCCK files today, so the decoder does too, with zune-jpeg 0.5.17's arithmetic: the three colour channels
+  converted and inverted, then each multiplied by K and divided by 255, rounded.
+
+## What it reads
+
+| Read | Refused |
+| --- | --- |
+| Baseline and extended sequential Huffman (SOF0, SOF1), 8-bit | 12-bit and 16-bit samples |
+| Progressive Huffman (SOF2), every coefficient finished | Arithmetic coding, lossless, hierarchical |
+| Grey; YCbCr; RGB stored as RGB; Adobe CMYK and YCCK | Other component counts or colour markers |
+| Chroma at 4:4:4, 4:2:2, 4:2:0 and 4:4:0 | Any other sampling layout (4:1:1 among them) |
+| Restart markers, in order | A restart marker out of order or missing |
+| Interleaved and non-interleaved scans | A file cut short, or with bytes after its end-of-image marker |
+
+Pixels are given as stored: no colour profile and no EXIF orientation is applied, as kento does now.
+
+A progressive file whose scans leave a coefficient unfinished is refused. libjpeg-turbo smooths such a file's
+blocks from their neighbours; matching that would add a second reconstruction path for files that are, in
+effect, cut short.
+
+## Requirements
+
+**Reproducible.**
+
+- Integer arithmetic only, no floats, no `unsafe`, no threads, no run-time choice of code path.
+- One result per file on macOS aarch64, Linux aarch64, Linux x86_64 and `wasm32-wasip2`, checked in CI against
+  the committed hashes.
+- No dependencies outside `std`, so nothing else's release can change a pixel.
+
+**Reliable.** The file is untrusted.
+
+- Any bytes are decoded or refused with an error. No panic, no overflow, no out-of-bounds index;
+  `forbid(unsafe_code)` and overflow checks on in the test and fuzz builds.
+- The caller gives the limits (most pixels a side, most pixels in all), and the size is checked from the header
+  before anything proportional to it is allocated. The caller can read the size itself before decoding, so it can
+  refuse in its own words.
+- Work is bounded by a count that is the same on every platform. Scans are limited (proposed: 100, the limit
+  zune-jpeg uses), because without a limit a progressive file's work is not bounded by its length: a scan of a
+  150-megapixel picture can be about 150 bytes long and still visit every block.
+- Memory is a stated function of the header. A baseline file is decoded a row of blocks at a time. A progressive
+  file must hold its coefficients, two bytes a sample: 900 MB for 150 megapixels at 4:4:4, beside the 450 MB of
+  output. Whether kento's limits allow that, or progressive files get a lower one, is for Stage 1 to settle.
+- Every refusal says what was wrong in plain words, and where in the file.
+
+**Performant.**
+
+- The target is a decode time within 1.2× of zune-jpeg 0.5.17 with its vector code off, on the same machine,
+  for baseline and progressive files, on aarch64 and x86_64. The figure is a judgement, not a measurement; Stage 0
+  measures what share of a kento trace decoding takes, which says how much the target matters.
+- The means are the scalar ones: a 64-bit bit buffer refilled in bulk, table-driven Huffman decoding that takes
+  most symbols in one lookup, the IDCT's exact shortcuts for blocks and columns with no AC coefficients, and
+  upsampling and colour conversion a row at a time into the output.
+- A shortcut is allowed only where it is exact. Speed never buys a different pixel.
+
+## Out of scope
+
+Encoding. Hand-written vector code. Scaled decoding. Output other than 8-bit RGB. Recovering pixels from a damaged
+file. Reading a file a piece at a time. PNG, which stays with the decoder kento uses now.
+
+## Licence
+
+The crate is Apache-2.0, as kento is. Decoding to libjpeg-turbo's exact pixels means repeating its fixed-point
+arithmetic (the IDCT's constants and rounding, the upsampling filters, the colour tables), so the code is written
+from the JPEG standard (ITU-T T.81) and libjpeg-turbo's documented algorithms, and the crate carries the notice
+the IJG licence asks of software based on the IJG's: its `README.ijg`, unaltered, in `licences/`, and the
+sentence "This software is based in part on the work of the Independent JPEG Group" in `NOTICE` and the README.
+Both of libjpeg-turbo's licences, the IJG licence and a 3-clause BSD licence, are permissive (read from
+libjpeg-turbo 3.2.2's `LICENSE.md` and `README.ijg` on 2026-12-21).
+
+## What it costs
+
+- A parser of untrusted files to write, limit and fuzz. Progressive scans are the hard part.
+- Rare files kento reads today would be refused: 4:1:1 chroma, arithmetic coding, progressive files left
+  unfinished.
+- Every kento trace of a JPEG changes once, when kento takes the decoder up, since kento's pinned decoder doesn't
+  give the reference pixels. kento's stage hashes and expected traces are made again then, and its callers'
+  committed traces with them.
+- An estimate of 1,500 to 2,500 lines with tests apart; nothing has been prototyped.
+
+## Done when
+
+- Every file in the corpus decodes to its committed `djpeg` hash on all four platforms.
+- The fuzz targets have run for an agreed time with no panic and no disagreement with the second oracle.
+- The speed target is met, or the measured shortfall is recorded and accepted.
+- kento decodes JPEG through `kento-jpeg`, its own decoding tests pass unchanged in meaning, and zune-jpeg is no
+  longer one of its dependencies.
