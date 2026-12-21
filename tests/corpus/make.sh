@@ -66,8 +66,9 @@ make 444-doubled wave -sample 2x1,2x1,2x1
 make 422-doubled-progressive wave -sample 2x2,1x2,1x2 -progressive
 make grey-doubled wave -grayscale -sample 2x2
 
-# small and odd sizes, in each layout the size bears on. libjpeg-turbo smooths the chroma only where it is stored more than
-# two samples wide, so the sizes 3 to 5 wide fall each side of that
+# small and odd sizes, in each layout the size bears on. libjpeg-turbo smooths 4:2:2 and 4:2:0 chroma only where
+# it is stored more than two samples wide (jinit_upsampler in its src/jdsample.c), so the sizes 3 to 5 wide fall
+# each side of that
 for size in 1x1 3x3 4x4 5x5 7x5 8x8 16x16 17x17 33x9; do
   make "$size-444" "wave-$size" -sample 1x1
   make "$size-422" "wave-$size" -sample 2x1
@@ -76,3 +77,8 @@ for size in 1x1 3x3 4x4 5x5 7x5 8x8 16x16 17x17 33x9; do
   make "$size-420-progressive" "wave-$size" -sample 2x2 -progressive
   make "$size-grey" "wave-$size" -grayscale
 done
+
+# 4:4:0 chroma is smoothed whatever its width: jinit_upsampler has no such test for it. One and two pixels wide
+# and two blocks tall, so there are rows of chroma to smooth between
+make 1x16-440 wave-1x16 -sample 1x2
+make 2x16-440 wave-2x16 -sample 1x2
