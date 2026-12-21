@@ -3,8 +3,8 @@
 2026-12-21. The brief is [../brief.md](../brief.md): what the crate is, the reference pixels, what is read and
 refused, and the requirements. This plan is how it gets built.
 
-**Current stage:** 5, built, with the agreed fuzzing time still to settle and run. Stages 1 to 4 are done and
-merged. Stage 0 is done but for the x86_64 timings, owed before Stage 6 is judged.
+**Current stage:** 6, not started. Stages 1 to 4 are done and merged. Stage 5 is merged but for its long fuzz run,
+whose time is still to be agreed. Stage 0 is done but for the x86_64 timings, owed before Stage 6 is judged.
 
 ## Shape
 
