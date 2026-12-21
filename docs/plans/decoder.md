@@ -3,10 +3,10 @@
 2026-12-21. The brief is [../brief.md](../brief.md): what the crate is, the reference pixels, what is read and
 refused, and the requirements. This plan is how it gets built.
 
-**Current stage:** 7, begun on 2026-12-21 with the release of 0.1.0, which kento will depend on. Stages 1 to 4 are
-done and merged. Two things are owed from the stages between, and 0.1.0 is released without them by the user's
-decision: Stage 5's long fuzz run, whose time is still to be agreed, and Stage 6's x86_64 timings, without which it is
-judged on aarch64 and in Wasm only.
+**Current stage:** 7, all but done: kento's main has depended on 0.1.0 since 2026-12-21, and comic-spec's traces are
+still to be remade. Stages 1 to 4 are done and merged. Two things are owed from the stages between, and 0.1.0 was
+released without them by the user's decision: Stage 5's long fuzz run, whose time is still to be agreed, and Stage 6's
+x86_64 timings, without which it is judged on aarch64 and in Wasm only.
 
 ## Shape
 
@@ -193,13 +193,18 @@ the standard most often got wrong, and the errors are small and far from their c
 Work in kento's repository, under a plan of its own there, since it changes the decoding exception in kento's
 invariants.
 
-- [ ] `kento-jpeg` published (the user cuts the release), and kento depends on it in place of zune-jpeg, which
+- [x] `kento-jpeg` published (the user cuts the release), and kento depends on it in place of zune-jpeg, which
       stays as a dev-dependency for comparison.
-- [ ] `src/decode.rs`: `jpeg` calls `open`, `within`, `decode`; the end-of-image check and the `Simd` switch go,
+- [x] `src/decode.rs`: `jpeg` calls `open`, `within`, `decode`; the end-of-image check and the `Simd` switch go,
       with the test that compares vector code on and off.
-- [ ] Stage hashes and expected traces made again and looked at; the changelog says every trace of a JPEG
-      changes and why; callers' committed traces remade.
-- [ ] kento's `CLAUDE.md`, architecture and fuzz target updated: the decoding exception is PNG alone.
+- [x] Stage hashes and expected traces made again and looked at; the changelog says every trace of a JPEG
+      changes and why.
+- [ ] Callers' committed traces remade: comic-spec's, in its own repository, when it moves to the kento release that
+      carries this.
+- [x] kento's `CLAUDE.md`, architecture and fuzz target updated: the decoding exception is PNG alone.
+
+Merged in kento as [PR 85](https://github.com/tcrossland/kento/pull/85), `df610ec`; its plan,
+`docs/plans/archive/jpeg-decoder.md` there, has the results.
 
 **Model:** Sonnet 5.5 for the swap, which is mechanical. Opus 5.5 to look at what the remade traces changed.
 
