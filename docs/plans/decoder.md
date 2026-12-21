@@ -3,7 +3,7 @@
 2026-12-21. The brief is [../brief.md](../brief.md): what the crate is, the reference pixels, what is read and
 refused, and the requirements. This plan is how it gets built.
 
-**Current stage:** 0, done but for the open decisions, which wait on the user, and the x86_64 timings.
+**Current stage:** 1, not started. Stage 0 is done but for the x86_64 timings, owed before Stage 6 is judged.
 
 ## Shape
 
@@ -75,7 +75,7 @@ measured runs.
 - [ ] Time decoding inside a kento trace on the bench's originals: decode's share of the run, and zune-jpeg's
       time with vector code on and off, on aarch64 and x86_64. These are the figures Stage 6 is held to.
       Done on aarch64; x86_64 is not measured, for want of a machine (Stage 0's results).
-- [ ] Settle the open decisions below and record them in the brief.
+- [x] Settle the open decisions below and record them in the brief.
 
 **Model:** Fable 5.2. The stage is small, but its decisions fix what every later stage is checked against. The
 scaffolding alone would suit Sonnet 5.5.
@@ -179,24 +179,21 @@ invariants.
 
 **Model:** Sonnet 5.5 for the swap, which is mechanical. Opus 5.5 to look at what the remade traces changed.
 
-## Open decisions
+## Decisions
 
-For Stage 0, each with the brief's proposal:
+Settled by the user on 2026-12-21, and written into the brief.
 
-1. **Unfinished progressive files:** refuse (proposed), or decode what is stored without libjpeg-turbo's
-   smoothing.
-2. **Bytes after the end-of-image marker:** refuse (proposed, as kento does now), or ignore.
-3. **4:1:1 and other layouts:** refuse (proposed), or read with libjpeg-turbo's plain replication.
-4. **CMYK:** read with zune-jpeg 0.5.17's arithmetic (proposed), or refuse for want of a libjpeg-turbo reference.
-5. **The scan limit:** 100 (proposed), checked against the scan counts real encoders write.
-6. **Progressive memory:** kento's 150-megapixel limit for all files, or a lower one for progressive.
-7. **kento's step between:** kento may move its pin to zune-jpeg 0.5.17 before Stage 7, so its traces change
-   early and the swap moves no hash, or wait and change once at the swap (proposed: wait, unless a release
-   that changes traces anyway comes first).
-
-8. **A four-channel file's layout:** found in Stage 0. ImageMagick writes YCCK with K at luma's resolution and
-   the chroma halved (`ycck-420.jpg`), and with `-sampling-factor 2x2` writes K at half resolution too. Proposed:
-   read the first, where K is stored as luma is, and refuse a file whose K is stored smaller.
+1. **Unfinished progressive files** are refused. libjpeg-turbo's smoothing of them is not repeated.
+2. **Bytes after the end-of-image marker** are refused, as kento refuses them now.
+3. **4:1:1 and every layout but 4:4:4, 4:2:2, 4:2:0 and 4:4:0** are refused. libjpeg-turbo doesn't smooth them
+   (Stage 0's results), so reading them would take a second upsampling path.
+4. **CMYK and YCCK** are read, with zune-jpeg 0.5.17's arithmetic, since libjpeg-turbo gives no RGB for them.
+5. **The scan limit** is 100.
+6. **Progressive memory** is Stage 1's to derive: whether kento's 150-megapixel limit holds for progressive
+   files or they get a lower one. The answer comes back to the user before Stage 1 closes.
+7. **kento's pin** stays at zune-jpeg 0.5.15 until Stage 7, so its traces change once, at the swap.
+8. **A four-channel file** is read only where K is stored at luma's resolution, as in `ycck.jpg` and
+   `ycck-420.jpg`. One whose K is stored smaller is refused.
 
 ## Stage 0's results
 

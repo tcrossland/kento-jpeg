@@ -1,6 +1,6 @@
 # Brief: a JPEG decoder for kento
 
-2026-12-21. Status: proposed. The plan is [plans/decoder.md](plans/decoder.md).
+2026-12-21. Status: accepted, with the plan's eight decisions settled the same day. The plan is [plans/decoder.md](plans/decoder.md).
 
 ## What it is
 
@@ -49,6 +49,7 @@ elsewhere, and there is a second implementation to test against that isn't this 
 | Baseline and extended sequential Huffman (SOF0, SOF1), 8-bit | 12-bit and 16-bit samples |
 | Progressive Huffman (SOF2), every coefficient finished | Arithmetic coding, lossless, hierarchical |
 | Grey; YCbCr; RGB stored as RGB; Adobe CMYK and YCCK | Other component counts or colour markers |
+| A four-channel file with K stored as luma is | One with K stored at a lower resolution |
 | Chroma at 4:4:4, 4:2:2, 4:2:0 and 4:4:0 | Any other sampling layout (4:1:1 among them) |
 | Restart markers, in order | A restart marker out of order or missing |
 | Interleaved and non-interleaved scans | A file cut short, or with bytes after its end-of-image marker |
@@ -75,7 +76,7 @@ effect, cut short.
 - The caller gives the limits (most pixels a side, most pixels in all), and the size is checked from the header
   before anything proportional to it is allocated. The caller can read the size itself before decoding, so it can
   refuse in its own words.
-- Work is bounded by a count that is the same on every platform. Scans are limited (proposed: 100, the limit
+- Work is bounded by a count that is the same on every platform. Scans are limited to 100 (the limit
   zune-jpeg uses), because without a limit a progressive file's work is not bounded by its length: a scan of a
   150-megapixel picture can be about 150 bytes long and still visit every block.
 - Memory is a stated function of the header. A baseline file is decoded a row of blocks at a time. A progressive
