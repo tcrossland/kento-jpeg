@@ -25,3 +25,10 @@ Checked 2026-12-21 on the maintainer's macOS machine.
 - The shell is zsh: an unquoted `$args` holding several flags is not split, so a `cjpeg $args` loop fails every
   time without saying so. Run loops with `bash script.sh`. `cjpeg -scans f.txt` makes split sequential files;
   `-sample 2x2,2x2,2x2` is refused (12 blocks a unit, over ten).
+- Stage 4 harness (2026-12-21): a python `-I` driver writing random valid `cjpeg -scans` scripts (chains of DC and
+  AC bands with successive approximation, interleaved at random, AC only after the channel's DC) needs only
+  `-sample` values the crate reads (4x1 and 1x1,1x1,2x2 are refused as other layouts) and about 25 s per 1,000
+  files; batch the probe binary with `xargs -n 2000` (a 25,000-path argv overflows). `jpegtran -progressive` of a
+  sequential file is a free oracle: same coefficients, so same pixels. libjpeg-turbo source for reading
+  `jdphuff.c` may sit in an earlier scratchpad (`ls /private/tmp/claude-501/s/*/scratchpad/ljt`).
+
