@@ -42,3 +42,9 @@ Dated 2026-12-21; re-check against current code before use.
   reachable with a DC and one row coefficient). Found: CHANGELOG says "0.87 to 1.12 ... natively and in Wasm" but the
   plan's Wasm table has 0.74 and 0.72 (made progressive); `architecture.md` pipeline and Modules table still say
   `idct` takes "a block of coefficients" and `scan` gives "blocks of coefficients".
+- **Cheaper range checks** (range 657ab97..bd72b44, thorough, 2026-12-21): no Critical or Warning. Old-vs-new
+  differential (159,000 mutated corpus files, half with DQT entries patched to 0xFF so `Coefficient` fires): identical
+  pixels and `Error` text. Mutation loop over 11 edits to `reach`, `in_range`, `prepared`, `scan::block` and the
+  sequential check: all killed (so the earlier `within::<7, _>` survivor is gone with `within` in the first pass).
+  `agree_made` 650,000 runs in 4 min, no artifact. `samples` no longer refuses a coefficient itself: two callers
+  (`scan::sequential`, `scan::finished`) must; a new caller of `idct::samples` needs `prepared` or `in_range`.

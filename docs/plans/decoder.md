@@ -579,6 +579,13 @@ sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06
   inlined, in one Wasm run as above, the two changes together take 14–18% off the sequential files (great-wave 104.9
   to 88.0 ms, young-woman 134.2 to 111.6, harvesters 115.7 to 95.0, madame-x 85.3 to 73.0) and 10% off the progressive
   copy (136.1 to 122.5), so the changelog gives them one line.
+- **The inverse DCT's range checks, review.** Thorough, on `657ab97..bd72b44`. `/code-review` (high) found no
+  important issue. The reviewer (Sonnet, at high effort, 11 min, 66,000 tokens) found no Critical finding or Warning.
+  It re-ran the native build, tests, clippy and fmt; decoded 159,000 mutated corpus files with `657ab97` and the
+  branch, identical pixels and refusals at the same bytes on every one; and found that each of 11 edits to the new
+  checks fails `cargo test`. Of its two Suggestions, the one to say that the decode time saved in Wasm is a sequential
+  file's is taken in `docs/architecture.md`; the other, to name the callers' check in the module comment, is left, as
+  `samples`'s doc already says it.
 - **The corpus README on `440-tall`.** It said zune-jpeg 0.5.17 gives other pixels for `440-tall`; it refuses it, as it
   does `420-tall` ("Invalid component dimensions, would panic"), with the corpus test's options (strict, vector code
   off), checked 2026-12-21. `ORACLE_DIFFERS` covers both either way. Light review on `6ece156..a130f30`: no Critical
