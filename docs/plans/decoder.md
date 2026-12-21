@@ -551,6 +551,34 @@ sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06
 
 ## Deviations
 
+- **The inverse DCT's range checks made where their values are made.** Found 2026-12-21 while looking for why
+  plain Wasm is slower than plain C: `idct::corner` read a block's coefficients and the first pass's results a second
+  time to check them against ±16,383, loops that native builds turn into vector code and Wasm runs one value at a
+  time. Now `scan::block` keeps the furthest coefficient as it dequantises a sequential block, `idct::prepared`
+  dequantises a progressive block, finds its extent and checks it in one loop, and `idct::pass` keeps the furthest
+  result as it writes. The refusals, their order within a block and their bytes are unchanged; `corner` keeps the
+  coefficient check as a `debug_assert!`. A variant that checked a progressive block's 64 coefficients in a loop of
+  their own was slower (128.8–129.6 ms against 122.7–124.4 on the Met file made progressive). `examples/time.rs`,
+  best of five in Wasm and of nine natively, alternating `657ab97` and the branch twice, nothing else running; the
+  progressive file is a 2.36 MB copy of great-wave, not the one timed for `AcTable::next` above:
+
+  | File | Wasm before (ms) | Wasm after | Native before | Native after |
+  | --- | --- | --- | --- | --- |
+  | great-wave | 97.4 | 88.1 | 40.7 | 40.0 |
+  | young-woman | 124.3 | 111.5 | 46.2 | 45.5 |
+  | harvesters | 106.2 | 95.4 | 40.6 | 40.2 |
+  | madame-x | 80.1 | 73.0 | 33.8 | 33.2 |
+  | great-wave, progressive copy | 126.7 | 122.5 | 56.6 | 54.8 |
+
+  Checks on `657ab97` plus the change, before committing: `cargo build --release`, `cargo test --release` (86 passed),
+  `cargo test --profile checked` natively and for `wasm32-wasip2` under Wasmtime 51.0.2 (86 passed each), `cargo
+  clippy --all-targets -- -D warnings` natively and for `wasm32-wasip2`, `cargo fmt --check`, and in `fuzz/` `cargo
+  fmt --check`, `cargo test` (3 passed) and `cargo clippy --all-targets -- -D warnings`, all clean. The three fuzz
+  targets, with debug assertions on, two workers for three minutes each from the long run's corpus: `open_decode`
+  1,611,010 runs, `agree` 782,478, `agree_made` 266,668; nothing found. Against `f16f69b`, before `AcTable::next` was
+  inlined, in one Wasm run as above, the two changes together take 14–18% off the sequential files (great-wave 104.9
+  to 88.0 ms, young-woman 134.2 to 111.6, harvesters 115.7 to 95.0, madame-x 85.3 to 73.0) and 10% off the progressive
+  copy (136.1 to 122.5), so the changelog gives them one line.
 - **The corpus README on `440-tall`.** It said zune-jpeg 0.5.17 gives other pixels for `440-tall`; it refuses it, as it
   does `420-tall` ("Invalid component dimensions, would panic"), with the corpus test's options (strict, vector code
   off), checked 2026-12-21. `ORACLE_DIFFERS` covers both either way. Light review on `6ece156..a130f30`: no Critical

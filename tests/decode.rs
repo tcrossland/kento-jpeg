@@ -240,6 +240,24 @@ fn a_block_outside_the_picture_is_read_and_not_transformed() {
     };
     // 9,000 is out of range in the picture, and has no pixel here
     assert_eq!(decode(&picture(9000)), Ok(vec![128; 192]));
+    // nor does 20,000, past the bound on a coefficient, which is checked apart from the transform
+    assert_eq!(decode(&picture(20_000)), Ok(vec![128; 192]));
+    let inside = file(&[
+        quant(0, &ONES),
+        frame(8, 8, &[(1, 1, 1, 0), (2, 1, 1, 0), (3, 1, 1, 0)]),
+        tables(),
+        scan(
+            &[1, 2, 3],
+            &[
+                (0, block(&[(0, 0, 20_000)])),
+                (1, block(&[])),
+                (2, block(&[])),
+            ],
+        ),
+    ]);
+    assert!(
+        refusal(&inside).contains("a block has a coefficient past ±16,383 once it is dequantised")
+    );
 }
 
 #[test]

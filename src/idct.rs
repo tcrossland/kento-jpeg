@@ -3,7 +3,9 @@
 //! This is `jpeg_idct_islow` of libjpeg-turbo 3.2.2's `src/jidctint.c`, in Rust: the same constants, the same two
 //! passes, columns and then rows, and the same rounding after each. Where a value leaves the range in which
 //! libjpeg-turbo's C and vector transforms agree, it returns a `Fault` in place of samples. docs/architecture.md
-//! says where those ranges come from.
+//! says where those ranges come from. Each value is checked where it is made, with no loop of its own: a
+//! dequantised coefficient where it is dequantised, which for a sequential file is in `scan`, and a result of the
+//! first pass, or a sample, where the pass writes it.
 //!
 //! The first pass transforms the block's columns together, one step for all of them before the next, with a
 //! row of the block one to a row of the array: a compiler can put a row in a vector register that way. The second
@@ -39,19 +41,52 @@ const MOST: i32 = 16_383;
 /// Eight lines of eight values: value `k` of line `n` is at `[k][n]`.
 type Lines = [[i32; 8]; 8];
 
-/// A block's coefficients times the steps of its channel's quantisation table, place by place: at most
+/// How far a value is above `-MOST`, as a number without a sign: a value below `-MOST` wraps to a large one. The
+/// furthest of a set of values is in range, from `-MOST` to `MOST`, if `in_range` says so.
+#[inline(always)]
+pub(crate) fn reach(value: i32) -> u32 {
+    value.wrapping_add(MOST) as u32
+}
+
+/// Whether the furthest `reach` of a set of values puts every one of them from `-MOST` to `MOST`.
+#[inline(always)]
+pub(crate) fn in_range(furthest: u32) -> bool {
+    furthest <= 2 * MOST as u32
+}
+
+/// A block's coefficients times the steps of its channel's quantisation table, place by place, with their
+/// `extent`, in one pass: or `Fault::Coefficient` if one is past `MOST` either side of 0. A product is at most
 /// 32,768 × 65,535 either side of 0, which 32 bits hold.
-pub(crate) fn dequantised(coefficients: &[i16; 64], quant: &[u16; 64]) -> [i32; 64] {
+pub(crate) fn prepared(
+    coefficients: &[i16; 64],
+    quant: &[u16; 64],
+) -> Result<([i32; 64], (usize, usize)), Fault> {
     let mut whole = [0; 64];
-    for place in 0..64 {
-        whole[place] = i32::from(coefficients[place]) * i32::from(quant[place]);
+    let (mut rows, mut columns, mut furthest) = (0, 0u32, 0);
+    for row in 0..8 {
+        let mut any = 0;
+        for column in 0..8 {
+            let place = row * 8 + column;
+            let value = i32::from(coefficients[place]) * i32::from(quant[place]);
+            whole[place] = value;
+            columns |= u32::from(value != 0) << column;
+            any |= value;
+            furthest = furthest.max(reach(value));
+        }
+        if any != 0 {
+            rows = row + 1;
+        }
     }
-    whole
+    if !in_range(furthest) {
+        return Err(Fault::Coefficient);
+    }
+    Ok((whole, (rows, (32 - columns.leading_zeros()) as usize)))
 }
 
 /// Writes the samples of a block from its dequantised coefficients, in rows from the lowest frequency. Row `n`
 /// of the block goes to the eight bytes of `into` from `n * stride`. `extent` is how many rows and columns from
-/// the first hold every coefficient that isn't 0, or more: what `extent` gives, or what the decoder kept.
+/// the first hold every coefficient that isn't 0, or more: what `extent` gives, or what the decoder kept. The
+/// caller has refused a block with a coefficient past `MOST` either side of 0, as `prepared` does.
 pub(crate) fn samples(
     coefficients: &[i32; 64],
     extent: (usize, usize),
@@ -102,13 +137,15 @@ fn corner<const ROWS: usize, const COLUMNS: usize>(
             lines[row][column] = coefficients[row * 8 + column];
         }
     }
-    if !within::<ROWS, COLUMNS>(&lines, -MOST, MOST) {
-        return Err(Fault::Coefficient);
-    }
+    // the caller checked the coefficients; the checked builds and the fuzz targets confirm it
+    debug_assert!(within::<ROWS, COLUMNS>(&lines));
 
     let mut done: Lines = [[0; 8]; 8];
-    pass::<ROWS, COLUMNS>(&lines, &mut done, CONST_BITS - PASS1_BITS);
-    if !within::<8, COLUMNS>(&done, -MOST, MOST) {
+    if !in_range(pass::<ROWS, COLUMNS>(
+        &lines,
+        &mut done,
+        CONST_BITS - PASS1_BITS,
+    )) {
         return Err(Fault::FirstPass);
     }
 
@@ -141,24 +178,23 @@ fn corner<const ROWS: usize, const COLUMNS: usize>(
     Ok(())
 }
 
-/// Whether each of the first `VALUES` values of the first `COUNT` lines is from `least` to `most`.
-#[inline(always)]
-fn within<const VALUES: usize, const COUNT: usize>(lines: &Lines, least: i32, most: i32) -> bool {
-    // No early return: a loop that always runs to its end is one a compiler can turn into vector code. A value
-    // is in range if, taken from `least` on, it is no more than the range is long; one below wraps to a large one.
-    let mut furthest = 0;
-    for row in &lines[..VALUES] {
-        for &value in &row[..COUNT] {
-            furthest = furthest.max(value.wrapping_sub(least) as u32);
-        }
-    }
-    furthest <= (most - least) as u32
+/// Whether each of the first `VALUES` values of the first `COUNT` lines is from `-MOST` to `MOST`.
+fn within<const VALUES: usize, const COUNT: usize>(lines: &Lines) -> bool {
+    let values = lines[..VALUES].iter().flat_map(|row| &row[..COUNT]);
+    in_range(values.map(|&value| reach(value)).max().unwrap_or(0))
 }
 
 /// One pass over the first `COUNT` lines, whose values past the first `VALUES` are 0: each transformed and
-/// rounded to `bits` fewer bits.
+/// rounded to `bits` fewer bits. It returns the furthest `reach` of what it wrote, gathered as it writes, so no
+/// loop reads them back to check them.
 #[inline(always)]
-fn pass<const VALUES: usize, const COUNT: usize>(input: &Lines, output: &mut Lines, bits: u32) {
+fn pass<const VALUES: usize, const COUNT: usize>(
+    input: &Lines,
+    output: &mut Lines,
+    bits: u32,
+) -> u32 {
+    // no early return: a loop that always runs to its end is one a compiler can turn into vector code
+    let mut furthest = 0;
     for line in 0..COUNT {
         // a 0 the compiler knows of, so that it drops the sums and products that hold nothing else
         let value = |k: usize| if k < VALUES { input[k][line] } else { 0 };
@@ -173,9 +209,12 @@ fn pass<const VALUES: usize, const COUNT: usize>(input: &Lines, output: &mut Lin
             value(7),
         ]);
         for k in 0..8 {
-            output[k][line] = descale(sums[k], bits);
+            let value = descale(sums[k], bits);
+            furthest = furthest.max(reach(value));
+            output[k][line] = value;
         }
     }
+    furthest
 }
 
 /// A sum with `bits` bits after its binary point, rounded to a whole number, halves up.
@@ -231,8 +270,8 @@ mod tests {
     /// The samples of a block, row by row, from its coefficients and a quantisation table.
     fn samples(coefficients: &[i16; 64], quant: &[u16; 64]) -> Result<[u8; 64], Fault> {
         let mut samples = [0; 64];
-        let whole = dequantised(coefficients, quant);
-        super::samples(&whole, extent(&whole), &mut samples, 8)?;
+        let (whole, extent) = prepared(coefficients, quant)?;
+        super::samples(&whole, extent, &mut samples, 8)?;
         Ok(samples)
     }
 
@@ -370,6 +409,10 @@ mod tests {
             let (mut whole, mut corner) = ([0; 64], [0; 64]);
             let mut refused = 0;
             for block in blocks(ROWS, COLUMNS) {
+                // a block with a coefficient out of range is refused before it gets here
+                if !within::<8, 8>(&lines(&block)) {
+                    continue;
+                }
                 let expected = super::corner::<8, 8>(&block, &mut whole, 8);
                 assert_eq!(
                     super::corner::<ROWS, COLUMNS>(&block, &mut corner, 8),
@@ -396,6 +439,37 @@ mod tests {
             refused.iter().all(|&count| count > 0 && count < 400),
             "{refused:?}"
         );
+    }
+
+    /// A block's coefficients as the lines `corner` makes of them: a row of the block to a row of the array.
+    fn lines(block: &[i32; 64]) -> Lines {
+        std::array::from_fn(|row| std::array::from_fn(|column| block[row * 8 + column]))
+    }
+
+    #[test]
+    fn a_block_is_prepared_as_dequantising_and_finding_its_extent_would_have_it() {
+        let quant: [u16; 64] = std::array::from_fn(|place| 1 + (place as u16 * 37) % 5);
+        let (mut kept, mut refused) = (0, 0);
+        for (rows, columns) in [(1, 1), (2, 3), (4, 4), (8, 4), (4, 8), (8, 8)] {
+            for made in blocks(rows, columns) {
+                let block = made.map(|value| i16::try_from(value).unwrap());
+                let whole: [i32; 64] =
+                    std::array::from_fn(|place| i32::from(block[place]) * i32::from(quant[place]));
+                match prepared(&block, &quant) {
+                    Ok(got) => {
+                        assert!(within::<8, 8>(&lines(&whole)));
+                        assert_eq!(got, (whole, extent(&whole)));
+                        kept += 1;
+                    }
+                    Err(fault) => {
+                        assert_eq!(fault, Fault::Coefficient);
+                        assert!(!within::<8, 8>(&lines(&whole)));
+                        refused += 1;
+                    }
+                }
+            }
+        }
+        assert!(kept > 0 && refused > 0, "{kept} kept, {refused} refused");
     }
 
     #[test]

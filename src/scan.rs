@@ -147,13 +147,16 @@ pub(crate) fn sequential(
             for index in 0..channel.unit.0 * channel.unit.1 {
                 let (x, y) = (index % channel.unit.0, index / channel.unit.0);
                 let before = bits;
-                let extent = block(channel, last_dc, &mut bits, &mut coefficients)
+                let (extent, furthest) = block(channel, last_dc, &mut bits, &mut coefficients)
                     .map_err(|fault| bits.error(fault))?;
                 // the corner `block` says it filled holds all it wrote, which the checked builds confirm
                 let held = idct::extent(&coefficients);
                 debug_assert!(held.0 <= extent.0 && held.1 <= extent.1);
                 let column = unit_x * channel.unit.0 + x;
                 if column < channel.covers.0 && unit_y * channel.unit.1 + y < channel.covers.1 {
+                    if !idct::in_range(furthest) {
+                        return Err(before.error(Fault::Coefficient));
+                    }
                     let stride = rows.stride;
                     idct::samples(&coefficients, extent, rows.block(column, y), stride)
                         .map_err(|fault| before.error(fault))?;
@@ -171,19 +174,21 @@ pub(crate) fn sequential(
 }
 
 /// Reads the next block into `coefficients`, which must be all 0: each coefficient times its quantisation step,
-/// in rows. It returns how many rows and columns from the first hold all it wrote. `last_dc` is the DC
-/// coefficient of the channel's last block, which this block's is stored as the difference from.
+/// in rows. It returns how many rows and columns from the first hold all it wrote, and the furthest `idct::reach`
+/// of what it wrote. `last_dc` is the DC coefficient of the channel's last block, which this block's is stored as
+/// the difference from.
 ///
-/// Multiplying here, where only the coefficients a block has are touched, saves `idct` a pass over all 64, and
-/// the corner saves it a search. A product is at most 32,768 × 65,535, which 32 bits hold; `idct` checks its
-/// range, so a block is refused for it only after all of it has been read, as before.
+/// Multiplying here, where only the coefficients a block has are touched, saves `idct` a pass over all 64, the
+/// corner saves it a search, and the reach saves it a loop to check their range. A product is at most 32,768 ×
+/// 65,535, which 32 bits hold. The caller checks the reach once all of the block has been read, so a block that is
+/// damaged later on is refused for that, as before.
 #[inline]
 fn block(
     channel: &Channel,
     last_dc: &mut i32,
     bits: &mut Bits<'_>,
     coefficients: &mut [i32; 64],
-) -> Result<(usize, usize), Fault> {
+) -> Result<((usize, usize), u32), Fault> {
     // a bit for each row and each column written to; the DC coefficient is in the first of both
     let (mut rows, mut columns) = (1u32, 1u32);
     bits.fill();
@@ -191,6 +196,7 @@ fn block(
     *last_dc += i32::from(bits.value(u32::from(size))?);
     let dc = i16::try_from(*last_dc).map_err(|_| Fault::Dc)?;
     coefficients[0] = i32::from(dc) * i32::from(channel.quant[0]);
+    let mut furthest = idct::reach(coefficients[0]);
     let mut next = 1;
     while next < 64 {
         bits.fill();
@@ -199,6 +205,7 @@ fn block(
                 let &place = ZIGZAG.get(next + zeros).ok_or(Fault::PastLast)?;
                 let place = usize::from(place);
                 coefficients[place] = i32::from(value) * i32::from(channel.quant[place]);
+                furthest = furthest.max(idct::reach(coefficients[place]));
                 rows |= 1 << (place >> 3);
                 columns |= 1 << (place & 7);
                 next += zeros + 1;
@@ -209,10 +216,11 @@ fn block(
             Ac::End(_) => return Err(Fault::NoMeaning),
         }
     }
-    Ok((
+    let extent = (
         (32 - rows.leading_zeros()) as usize,
         (32 - columns.leading_zeros()) as usize,
-    ))
+    );
+    Ok((extent, furthest))
 }
 
 /// The quantisation table in force for a channel, in rows.
@@ -494,8 +502,9 @@ pub(crate) fn finished(
                 let blocks = &store.blocks[(unit_y * tall + y) * store.across..][..covers.0];
                 for (column, block) in blocks.iter().enumerate() {
                     let stride = rows.stride;
-                    let whole = idct::dequantised(block, quant);
-                    idct::samples(&whole, idct::extent(&whole), rows.block(column, y), stride)
+                    let (whole, extent) =
+                        idct::prepared(block, quant).map_err(|fault| (channel, fault))?;
+                    idct::samples(&whole, extent, rows.block(column, y), stride)
                         .map_err(|fault| (channel, fault))?;
                 }
             }

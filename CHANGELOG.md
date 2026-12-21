@@ -6,7 +6,8 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ### Changed
 
-- Sequential files decode 7–9% faster in Wasm (`wasm32-wasip2`); native builds and the pixels are unchanged.
+- Sequential files decode in 14–18% less time in Wasm (`wasm32-wasip2`), progressive ones in 10% less, and every file
+  in 1–3% less natively; the pixels and refusals are unchanged.
 
 ### Added
 

@@ -201,6 +201,10 @@ the reference pixels are its output:
   a coefficient never decides alone, since one near it takes the first pass past its own: it is there to keep
   the sums in 32 bits. A block wholly off the picture's edge, which only pads out a unit, is read and not
   transformed, so its range isn't checked; `decompress_onepass` in libjpeg-turbo's `src/jdcoefct.c` skips it too.
+  Each value is checked where it is made, with no loop of its own: a coefficient where it is dequantised, by
+  `scan` as it decodes a sequential block or by `idct::prepared` for a finished progressive one, and a first-pass
+  result or a sample as the pass writes it. In plain Wasm, which has no vector code, separate loops cost a tenth of
+  the decode time.
 - **Dequantising** (`scan`): with the table in force at the channel's first scan, as `latch_quant_tables` in
   libjpeg-turbo's `src/jdinput.c` keeps it. A sequential file codes a channel in one scan, so that is the table
   in force when the scan is read.
