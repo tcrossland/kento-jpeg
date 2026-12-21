@@ -502,8 +502,11 @@ lets the compiler use vector registers for the same loops:
 - **0.1.0, checks run.** On `ed4ce51`, macOS aarch64: `cargo build --release`, `cargo test`, `cargo test --profile
   checked` and `cargo test --target wasm32-wasip2 --profile checked` under Wasmtime 51.0.2 (84 passed and 1 doc-test
   each), `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo doc --no-deps` with warnings denied
-  and `cargo publish --dry-run`, all clean. CI passed on `6013290` on macOS aarch64, Linux aarch64, Linux x86_64 and
-  in Wasm, the repository's first runs there.
+  and `cargo publish --dry-run`, all clean. CI passed on Linux aarch64, Linux x86_64 and in Wasm on `e11223f`,
+  whose code is the same, and on macOS aarch64 too on `6013290`, from which only comments and layout in `src/` differ.
+- **0.1.0, review.** Light, on `e11223f..0d6b3db`, with no `/code-review` before it. The reviewer (Sonnet, 13 s,
+  24,000 tokens) found no Critical finding and no Warning, and made three Suggestions. One is taken: the entry above
+  says which commit CI ran on.
 - **The rest of the documentation audit, checks and review.** On `3d9b133`, macOS aarch64: `cargo build
   --release`, `cargo test` (84 passed, and 1 doc-test), `cargo clippy --all-targets -- -D warnings`, `cargo fmt
   --check` and `cargo doc --no-deps` with warnings and missing documentation denied, all clean. Review: light, on
