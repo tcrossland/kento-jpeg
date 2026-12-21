@@ -29,7 +29,7 @@ files, and `tests/corpus.rs` holds it to them.
 Copied unchanged from [kento](https://github.com/tcrossland/kento)'s `tests/fixtures/great-wave.jpg`, whose README
 gives how it was made from the Met's file: 1200 × 806, baseline, 4:2:0, a restart marker every 75 blocks,
 244,997 bytes, SHA-256 `9789947aaeda8220f8d9f3242fac45e313a96dfddea18a602bb9044fda4ce4a5`. Its
-encoder is Apple's ImageIO, by way of `sips`. It is the one file here of a size a picture has.
+encoder is Apple's ImageIO, by way of `sips`.
 
 ## source/
 
@@ -132,6 +132,30 @@ has a comment and no JFIF or Adobe segment, and all its Huffman tables in one se
 | `ffmpeg-420-default.jpg` | 11,502 | `11136576af70a6842a6494d8a2db6f74134d3606344c2396f4ca304851dda827` |
 | `ffmpeg-422.jpg` | 12,538 | `79452b522cd678bb03d20c28d5dd2393c7d03a0e95263972dd79f91d967b6ce9` |
 | `ffmpeg-444.jpg` | 15,454 | `a6bfa1b68bb92045c6385461750e57dc18c6a7382ad4bf38b6b62388c84a2541` |
+
+## The files from Wikimedia Commons
+
+Photographs saved by a phone and by Adobe's programs, downloaded on 2026-12-22. Each file's own page there puts it in
+the public domain under CC0 1.0. Another program can keep the tags that name a camera, so each was checked for the
+layout its encoder writes, and those with libjpeg's were left out.
+
+- **`nokia-6131`:** [Escuela Secundaria Técnica Nº1 de Lomas otra
+  vista](https://commons.wikimedia.org/wiki/File:Escuela_Secundaria_T%C3%A9cnica_N%C2%BA1_de_Lomas_otra_vista.jpg) by
+  Valedesma, unchanged. 1024 × 1280, 4:4:0, a restart marker every 50 units, no JFIF segment.
+- **`photoshop-cs5`:** [Cercov-podgornoe](https://commons.wikimedia.org/wiki/File:Cercov-podgornoe.jpg) by Carver1993,
+  unchanged. 681 × 419, 4:4:4, a restart marker every row of blocks, an Adobe segment and no JFIF one.
+- **`lightroom-13`:** [Calidris maritima in
+  flight](https://commons.wikimedia.org/wiki/File:Calidris_maritima_in_flight.jpg) by Hobbyfotowiki, from Lightroom
+  Classic 13.0.1. 2942 × 1960, laid out as `photoshop-cs5` is. Its Exif, XMP and colour profile segments (APP1 and
+  APP2) are removed, for the camera's serial number in the first two and the copyright on the third; the rest is
+  unchanged. The file as downloaded is 278,665 bytes, SHA-256
+  `7f0b4f1c408c9cbf31cba84e8fae05ef9fa04d2c7885954617f59d497b71921a`, and decodes to the same pixels.
+
+| File | Bytes | SHA-256 |
+| --- | --- | --- |
+| `nokia-6131.jpg` | 361,831 | `3fde795396e92db8c7af9e951a5b1b43e3fc0aedf7e67cc3ad8f4a64a3f6aa47` |
+| `photoshop-cs5.jpg` | 92,824 | `5485e688228b6b885555ecb5bb4d47942ad7d3350e41f6dbdf74b4977a4a1eff` |
+| `lightroom-13.jpg` | 253,353 | `a90d1369c527ae046810ddd4d6ecec250be3bf5fcdbae22dd169a1b76f4996b6` |
 
 ## The four-channel files
 

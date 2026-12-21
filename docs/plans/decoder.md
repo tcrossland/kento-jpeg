@@ -554,7 +554,10 @@ sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06
 - **Files from other encoders in the corpus.** Six more, two from Apple's ImageIO and four from FFmpeg's `mjpeg`, since
   nearly every file was from `cjpeg`. No decoder change was needed, no earlier hash moved, and zune-jpeg gives the
   same pixels for each. Checked on `b456092` plus the change: `cargo test`, and `cargo test --target wasm32-wasip2
-  --profile checked` under Wasmtime 51.0.2 (86 passed each). No Rust source changed.
+  --profile checked` under Wasmtime 51.0.2 (86 passed each). No Rust source changed. Then three photographs from
+  Wikimedia Commons, all CC0: a Nokia phone's, Photoshop CS5's and Lightroom Classic 13's, with the same result and the
+  same checks. Of seven downloaded, three had been saved again by another program and one showed a recognisable child,
+  so those were left out. No camera's own file is in yet.
 - **CI tests Wasm with `simd128` on too, review.** Light, on `1fba77c..c625d01`, with no `/code-review` before it. The
   reviewer (Sonnet, at low effort) found nothing.
 - **CI tests Wasm with `simd128` on too.** A step in the `wasm` job, since the README advises the flag. Checked on
