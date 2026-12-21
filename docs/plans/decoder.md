@@ -551,6 +551,9 @@ sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06
 
 ## Deviations
 
+- **The corpus README on `440-tall`.** It said zune-jpeg 0.5.17 gives other pixels for `440-tall`; it refuses it, as it
+  does `420-tall` ("Invalid component dimensions, would panic"), with the corpus test's options (strict, vector code
+  off), checked 2026-12-21. `ORACLE_DIFFERS` covers both either way.
 - **`AcTable::next` always inlined.** Found 2026-12-21 while looking for why plain Wasm is slower than plain C: LLVM
   inlines it into `scan::block` on aarch64 but leaves it a call for each coefficient in `wasm32`, at the same
   `#[inline]`. `#[inline(always)]` is exact. `examples/time.rs` in Wasm, best of seven, alternating `main` and the

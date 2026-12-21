@@ -81,7 +81,7 @@ It gives the same bytes each run. Each line of the script is a file and the swit
   suffix.
 - **`-tall`:** luma four blocks tall in a unit: 4:4:0 as `1x4,1x2,1x2`, and 4:2:0 as `4x4,2x2,2x2` with a scan a
   channel. `440-tall` decodes to the pixels of `440`. `420-tall` doesn't to those of `420`, since `cjpeg` stores
-  other chroma for it. zune-jpeg 0.5.17 gives other pixels for the first and refuses the second.
+  other chroma for it. zune-jpeg 0.5.17 refuses both.
 - **`-no-jfif`:** the file without the suffix, less its JFIF segment (bytes 2 to 19). It has no Adobe segment
   either, so its channels are YCbCr because their ids aren't `R`, `G` and `B`. Each decodes to the pixels of `420`.
 - **A size first (`17x17-420`):** the small source of that size, in each layout, grey, and 4:2:0 progressive.
