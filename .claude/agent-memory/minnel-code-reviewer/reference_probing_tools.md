@@ -32,3 +32,9 @@ Checked 2026-12-21 on the maintainer's macOS machine.
   sequential file is a free oracle: same coefficients, so same pixels. libjpeg-turbo source for reading
   `jdphuff.c` may sit in an earlier scratchpad (`ls /private/tmp/claude-501/s/*/scratchpad/ljt`).
 
+- Fuzz a stage's targets (2026-12-21): `git archive HEAD | tar -x -C <scratch>/rvN` (cargo-fuzz writes corpus, target
+  and artifacts into the tree), `cargo +nightly-2026-12-17 fuzz build <target>` (one target a call), then the job's
+  own command with `-fork=4 -max_total_time=420`; `cargo fuzz run` defaults to debug assertions and overflow checks.
+  Mutation check: a python `-I` loop that replaces one unique string in a copy of `src/`, runs
+  `cargo test --release --manifest-path fuzz/Cargo.toml --lib` (about 15 s), and restores it. `|` as a shell
+  delimiter breaks on `|=` and `||`; macOS `sed -i` needs `''`. `gh api repos/<o>/<r>/tags` checks an action's SHA.
