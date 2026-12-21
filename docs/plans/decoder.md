@@ -3,7 +3,7 @@
 2026-12-21. The brief is [../brief.md](../brief.md): what the crate is, the reference pixels, what is read and
 refused, and the requirements. This plan is how it gets built.
 
-**Current stage:** 3, built and awaiting its merge. Stages 1 and 2 are done and merged. Stage 0
+**Current stage:** 4, not started. Stages 1 to 3 are done and merged. Stage 0
 is done but for the x86_64 timings, owed before Stage 6 is judged.
 
 ## Shape
