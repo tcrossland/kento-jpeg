@@ -549,6 +549,8 @@ sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06
   --release`, `cargo test --release` (85 passed), `cargo test --profile checked` natively and for `wasm32-wasip2`
   under Wasmtime 51.0.2 (85 passed each), `cargo test --release --target wasm32-wasip2` (85 passed), `cargo clippy
   --all-targets -- -D warnings` and `cargo fmt --check`, all clean.
+- **`AcTable::next` always inlined, review.** Standard, on `f16f69b..451aab3`. `/code-review` (medium) found no
+  important issue. The reviewer (Sonnet) found no Critical finding, Warning or Suggestion.
 - **Stage 6 on x86_64, accepted at `x86-64-v2`.** The user chose on 2026-12-21 to document `x86-64-v2` rather than
   change the arithmetic for x86_64. The README tells x86_64 callers to build for it, with a `.cargo/config.toml` for
   every x86_64 target and nothing else, which `cargo build -v` showed passing `-C target-cpu=x86-64-v2` for
