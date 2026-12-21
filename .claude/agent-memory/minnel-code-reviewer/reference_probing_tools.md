@@ -1,0 +1,24 @@
+---
+name: reference-probing-tools
+description: How to test a kento-jpeg parser claim against the reference decoder and the library from the review sandbox
+metadata:
+  type: reference
+---
+
+Checked 2026-12-21 on the maintainer's macOS machine.
+
+- `djpeg` and `cjpeg` (libjpeg-turbo 3.2.2) and `wasmtime` 51.0.2 are on PATH (`/opt/homebrew/bin`). Use them to
+  settle "does the reference decode this?" before grading a finding about a refusal: patch a corpus file's bytes
+  with `python3 -I`, run `djpeg -rgb -ppm f.jpg > f.ppm` (exit 2 = warning but output written, exit 1 = refused),
+  and `cmp` against the unpatched output.
+- To see what `open` says for a patched file, make a scratch crate in the scratchpad with
+  `kento-jpeg = { path = ... }`, its own `[workspace]` and `--target-dir` in the scratchpad. A debug build has
+  overflow checks, so a mutation loop over `open` doubles as a panic and overflow smoke test (2.07M inputs, none
+  panicked, on 2026-12-21).
+- `cargo test --target wasm32-wasip2` fails in the review sandbox with "Permission denied (os error 13)" from
+  Wasmtime. Cite the author's record for it if the source is unchanged; the Definition of Done doesn't name it.
+- Registry sources under `~/.cargo/registry/src/*/` hold each locked crate's own `Cargo.toml` for the licence
+  check; look the exact version up, since the first match by name is often another version.
+- A byte-insertion loop over every marker code into a corpus file, run through `djpeg` and compared to the base
+  output, settles which markers the reference skips, warns on or refuses (2026-12-21). `djpeg` exit 0 with empty
+  stderr means silent; a 1.5M-input mutation loop over `open` in a scratch crate runs in about a minute.

@@ -53,12 +53,24 @@ elsewhere, and there is a second implementation to test against that isn't this 
 | Chroma at 4:4:4, 4:2:2, 4:2:0 and 4:4:0 | Any other sampling layout (4:1:1 among them) |
 | Restart markers, in order | A restart marker out of order or missing |
 | Interleaved and non-interleaved scans | A file cut short, or with bytes after its end-of-image marker |
+| Blocks whose samples stay in range | A block whose samples leave the range libjpeg-turbo's decoders agree in |
 
 Pixels are given as stored: no colour profile and no EXIF orientation is applied, as kento does now.
 
 A progressive file whose scans leave a coefficient unfinished is refused. libjpeg-turbo smooths such a file's
 blocks from their neighbours; matching that would add a second reconstruction path for files that are, in
 effect, cut short.
+
+A block whose samples leave the range in which libjpeg-turbo's own decoders agree is refused. Its C inverse
+DCT and its vector ones give different pixels once a sample, before the level shift, is outside −512 to 511, or
+a dequantised coefficient or first-pass result is past ±16,383, so past that there are no reference pixels.
+Files from an ordinary encoder stay inside; `cjpeg` at quality 1 with 16-bit tables can leave it on synthetic
+two-level noise.
+
+Some files libjpeg-turbo decodes are refused too, since a file that breaks the format's rules is damaged. It
+warns on bytes between segments and on a sequential file's scan whose header doesn't say it codes every
+coefficient whole. It skips, without a word, a TEM marker or a restart marker before the first scan, and a
+segment of arithmetic-coding conditioning in a Huffman file.
 
 ## Requirements
 
@@ -79,9 +91,11 @@ effect, cut short.
 - Work is bounded by a count that is the same on every platform. Scans are limited to 100 (the limit
   zune-jpeg uses), because without a limit a progressive file's work is not bounded by its length: a scan of a
   150-megapixel picture can be about 150 bytes long and still visit every block.
-- Memory is a stated function of the header. A baseline file is decoded a row of blocks at a time. A progressive
-  file must hold its coefficients, two bytes a sample: 900 MB for 150 megapixels at 4:4:4, beside the 450 MB of
-  output. Whether kento's limits allow that, or progressive files get a lower one, is for Stage 1 to settle.
+- Memory is a stated function of the header. A baseline file with all its channels in one scan is decoded a row
+  of blocks at a time. A progressive file must hold its coefficients, two bytes a sample: 900 MB for 150
+  megapixels at 4:4:4, beside the 450 MB of output. So must a sequential file that spreads its channels over
+  several scans. The caller's one pixel limit covers every kind: kento takes as much for a progressive file
+  today.
 - Every refusal says what was wrong in plain words, and where in the file.
 
 **Performant.**
@@ -101,7 +115,8 @@ file. Reading a file a piece at a time. PNG, which stays with the decoder kento 
 
 ## Licence
 
-The crate is Apache-2.0, as kento is. Decoding to libjpeg-turbo's exact pixels means repeating its fixed-point
+The crate's licence expression is `Apache-2.0 AND IJG`: its own code is Apache-2.0, as kento is, and what
+follows libjpeg-turbo's is under the IJG licence too. Decoding to libjpeg-turbo's exact pixels means repeating its fixed-point
 arithmetic (the IDCT's constants and rounding, the upsampling filters, the colour tables), so the code is written
 from the JPEG standard (ITU-T T.81) and libjpeg-turbo's documented algorithms, and the crate carries the notice
 the IJG licence asks of software based on the IJG's: its `README.ijg`, unaltered, in `licences/`, and the

@@ -1,0 +1,13 @@
+12-bit.jpg: it has 12-bit samples, which is not read (byte 158)
+410.jpg: its chroma is stored in a layout other than 4:4:4, 4:2:2, 4:2:0 or 4:4:0 (sampling factors 4x2, 1x1, 1x1), which is not read (byte 158)
+411.jpg: its chroma is stored in a layout other than 4:4:4, 4:2:2, 4:2:0 or 4:4:0 (sampling factors 4x1, 1x1, 1x1), which is not read (byte 158)
+arithmetic-progressive.jpg: it uses arithmetic coding, which is not read (byte 158)
+arithmetic.jpg: it uses arithmetic coding, which is not read (byte 158)
+byte-after-end.jpg: it stops early or has bytes after its end: its last two bytes aren't an end-of-image marker (byte 8699)
+chroma-unlike.jpg: its chroma is stored in a layout other than 4:4:4, 4:2:2, 4:2:0 or 4:4:0 (sampling factors 2x2, 1x1, 2x1), which is not read (byte 158)
+cut-in-header.jpg: it is cut short: the file ends inside a segment (byte 89)
+cut-in-scan.jpg: it stops early or has bytes after its end: its last two bytes aren't an end-of-image marker (byte 4000)
+lossless.jpg: it is a lossless JPEG, which is not read (byte 18)
+luma-smaller.jpg: its chroma is stored in a layout other than 4:4:4, 4:2:2, 4:2:0 or 4:4:0 (sampling factors 1x1, 2x2, 2x2), which is not read (byte 158)
+text.jpg: it is not a JPEG: it doesn't start with a start-of-image marker
+ycck-k-smaller.jpg: its fourth channel is not stored at its first's resolution (sampling factors 2x2, 1x1, 1x1, 1x1), which is not read (byte 156)
