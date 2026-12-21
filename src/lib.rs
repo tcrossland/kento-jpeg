@@ -3,8 +3,76 @@
 //! It is scalar, in integers, with no dependencies and no `unsafe`. A file decodes to exactly the reference
 //! pixels, libjpeg-turbo's, or is refused with a reason.
 //!
-//! Nothing is built yet: `docs/plans/decoder.md` is the plan, and `tests/corpus/` holds the files it must decode
-//! with the hash each must decode to.
+//! So far it reads a file's headers: [`open`] checks them and gives the picture's size. Decoding is not built
+//! yet; `docs/plans/decoder.md` is the plan.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::float_arithmetic)]
+
+mod error;
+mod header;
+
+pub use error::Error;
+pub use header::MOST_SCANS;
+
+/// The largest picture a caller will take: the most pixels a side, and the most in all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    pub most_side: u32,
+    pub most_pixels: u64,
+}
+
+/// A JPEG file whose headers have been read and checked, up to its first scan.
+#[derive(Debug, Clone)]
+pub struct Jpeg<'a> {
+    #[expect(dead_code, reason = "decoding, not yet built, reads the scans")]
+    file: &'a [u8],
+    header: header::Header,
+}
+
+/// Reads a file's headers, up to its first scan. Nothing proportional to the picture's size is allocated, so a
+/// caller can read the size and refuse it in its own words before decoding.
+///
+/// The file must be a baseline, extended sequential or progressive JPEG with 8-bit samples: grey, YCbCr, RGB, or
+/// CMYK or YCCK with an Adobe marker; its chroma stored at 4:4:4, 4:2:2, 4:2:0 or 4:4:0, and a fourth channel
+/// stored as the first is.
+///
+/// # Errors
+///
+/// - [`Error::NotJpeg`] if the file doesn't start with a start-of-image marker.
+/// - [`Error::NotRead`] if it is a JPEG of another kind: lossless, hierarchical, arithmetic-coded, with samples
+///   that aren't 8-bit, with two channels or more than four, with its height in a DNL segment, in another chroma
+///   layout, with four channels and no Adobe marker, with an Adobe colour transform its channels don't have, or
+///   with a marker of a JPEG extension.
+/// - [`Error::TooLarge`] if the picture is over `limits` a side or in all. This is found from the frame header,
+///   before anything after it is read.
+/// - [`Error::CutShort`] if the file ends inside its headers, or its last two bytes aren't an end-of-image marker.
+/// - [`Error::Damaged`] if the headers break the format's rules: bytes between segments, a segment too short or
+///   too long for what it holds, a marker out of place or one the format keeps unused, a width of 0, sampling
+///   factors outside 1 to 4, two channels with one id, a table numbered past the fourth, or a Huffman table with
+///   more codes than its lengths have room for.
+pub fn open(file: &[u8], limits: Limits) -> Result<Jpeg<'_>, Error> {
+    let header = header::header(file, limits)?;
+    if !file.ends_with(&[0xFF, 0xD9]) {
+        return Err(Error::CutShort {
+            why: "it stops early or has bytes after its end: its last two bytes aren't an end-of-image marker"
+                .into(),
+            at: file.len(),
+        });
+    }
+    Ok(Jpeg { file, header })
+}
+
+impl Jpeg<'_> {
+    /// The picture's width in pixels, at least 1.
+    #[must_use]
+    pub fn width(&self) -> u32 {
+        self.header.frame.width
+    }
+
+    /// The picture's height in pixels, at least 1.
+    #[must_use]
+    pub fn height(&self) -> u32 {
+        self.header.frame.height
+    }
+}

@@ -3,7 +3,8 @@
 2026-12-21. The brief is [../brief.md](../brief.md): what the crate is, the reference pixels, what is read and
 refused, and the requirements. This plan is how it gets built.
 
-**Current stage:** 1, not started. Stage 0 is done but for the x86_64 timings, owed before Stage 6 is judged.
+**Current stage:** 1, built, waiting on the pre-merge review and the user's answer on progressive memory. Stage 0
+is done but for the x86_64 timings, owed before Stage 6 is judged.
 
 ## Shape
 
@@ -82,18 +83,18 @@ scaffolding alone would suit Sonnet 5.5.
 
 ### Stage 1: headers and limits
 
-- [ ] `header`: SOI, APP0 (JFIF), APP14 (Adobe), DQT, DHT, DRI, SOF0–2, SOS, COM and other APPn skipped by
+- [x] `header`: SOI, APP0 (JFIF), APP14 (Adobe), DQT, DHT, DRI, SOF0–2, SOS, COM and other APPn skipped by
       length, EOI. Every length checked against the bytes left; every index (table, component) checked where it
       is read.
-- [ ] The frame checked whole: 8-bit, 1, 3 or 4 components, sampling factors one of the layouts read, a scan's
+- [x] The frame checked whole: 8-bit, 1, 3 or 4 components, sampling factors one of the layouts read, a scan's
       components and tables defined, a progressive scan's spectral and approximation fields valid and in an order
       that finishes each coefficient once.
-- [ ] The colour rule (grey, YCbCr, RGB, CMYK, YCCK from the component count, the Adobe transform flag and the
+- [x] The colour rule (grey, YCbCr, RGB, CMYK, YCCK from the component count, the Adobe transform flag and the
       component ids), as libjpeg-turbo decides it.
-- [ ] `Limits`, the scan limit, and the memory a picture needs worked out from the frame, with the bound for a
-      progressive file derived and written into the docs. Decide here whether progressive files get a lower
-      pixel limit.
-- [ ] `open` and the `open_decode` fuzz target, which at this stage only parses.
+- [x] `Limits`, the scan limit, and the memory a picture needs worked out from the frame, with the bound for a
+      progressive file derived and written into the docs.
+- [ ] Decide whether progressive files get a lower pixel limit: the user's, with Stage 1's results below.
+- [x] `open` and the `open_decode` fuzz target, which at this stage only parses.
 
 **Model:** Opus 5.5. The design is settled, but a parser of untrusted bytes has many places to get subtly wrong.
 Sonnet 5.5 if the refusal files are written first and each check has a test.
@@ -265,8 +266,44 @@ share is that column over the trace.
 - x86_64 is not measured. CI's runners can show a ratio but not a steady time; a run on an x86_64 machine is
   owed before Stage 6 is judged.
 
+## Stage 1's results
+
+**What `open` reads.** The segments up to the first scan, the frame's size against the limits, and that the
+file's last two bytes are an end-of-image marker. The scans' own headers (`header::scan`) and the order of
+scans (`header::Progress`) are written and tested, and wait for decoding to call them as it reaches each scan.
+
+**Layouts are read by ratio.** `djpeg` gives the same pixels for `-sample 2x2,1x2,1x2` as for 4:2:2 written
+`2x1`, and likewise for 4:4:0 and 4:4:4 with doubled factors, so a layout is the first channel's factors over
+the chroma's, not the factors themselves. Five corpus files hold it to that. Several channels in one scan may
+hold at most ten blocks a unit, as the standard says.
+
+**Progressive memory, for decision 6.** Two bytes a coefficient: 9 bytes a pixel in all for 4:4:4 and 6 for
+4:2:0, against 3 for a baseline file (docs/architecture.md has the derivation). At 150 megapixels that is
+1.35 GB for 4:4:4, and 1.65 GB for a four-channel file with every channel full. zune-jpeg, which kento decodes
+with today, holds the same: its measured peaks on two large progressive files are within 2% of the formula. So
+kento-jpeg would take no more memory for a progressive file than kento 0.7.0 does, and the recommendation is one
+pixel limit for all files, with no lower one for progressive.
+
+**Fuzzing.** `open_decode` ran 23.5 million inputs in 61 s on an Apple M2, seeded with the corpus and the
+refusal files, with no panic.
+
 ## Deviations
 
+- **Stage 1, the corpus grew.** 23 files joined it, 93 in all: five with doubled sampling factors, and sizes 3,
+  4 and 5 pixels a side in each layout, since libjpeg-turbo smooths chroma only where it is stored more than two
+  samples wide (from its source as remembered; these files fix it for Stage 3). zune-jpeg 0.5.17 gives all 90
+  `djpeg` hashes.
+- **Stage 1, the refusals are bytes in tests as well as files.** `tests/refused/` holds 13 files a real encoder
+  made, with the message for each in `expected.txt`. Refusals no encoder will write (a table numbered past the
+  fourth, scans out of order) are built from bytes in `src/header.rs`'s unit tests.
+- **Stage 1, Huffman tables.** A table that uses the code of all ones is refused, as libjpeg-turbo refuses it
+  (from its source as remembered, not checked against `djpeg`; Stage 2 checks it when tables are built).
+- **Stage 1, the memory figure is not public.** `Header::memory` is internal until kento's integration says
+  whether a caller needs it.
+- **Stage 1, checks run.** On the tree of the commit that adds `open`, macOS aarch64: `cargo build --release`,
+  `cargo test` (28 passed), `cargo test --profile checked` (28 passed), `cargo test --target wasm32-wasip2`
+  under Wasmtime 51.0.2 (28 passed), `cargo clippy --all-targets -- -D warnings`, the same for `fuzz/`, and
+  `cargo fmt --check`, all clean.
 - **Stage 0, the reference command.** The hashes are of `djpeg -rgb -ppm`, not `djpeg` with no options: `-rgb`
   makes a grey file's output three channels, which the decoder's output always is, and changes nothing else.
 - **Stage 0, the edges.** What libjpeg-turbo's upsampling does at a picture's edges can't be read off `djpeg`'s
