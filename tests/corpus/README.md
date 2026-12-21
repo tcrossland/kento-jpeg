@@ -37,13 +37,16 @@ and kept, since a resize may differ between ImageMagick versions:
 
 - `djpeg -ppm great-wave.jpg > full.ppm`, then `magick full.ppm -resize 201x -strip source/wave.ppm`: 201 × 135,
   neither side a multiple of 8. `full.ppm` isn't kept.
-- `magick source/wave.ppm -crop <size>+88+104 +repage -strip source/wave-<size>.ppm` for each of 1x1, 7x5, 8x8,
-  16x16, 17x17 and 33x9: crops from the foam, where neighbouring pixels differ most.
+- `magick source/wave.ppm -crop <size>+88+104 +repage -strip source/wave-<size>.ppm` for each of 1x1, 3x3, 4x4,
+  5x5, 7x5, 8x8, 16x16, 17x17 and 33x9: crops from the foam, where neighbouring pixels differ most.
 
 | File | SHA-256 |
 | --- | --- |
 | `wave.ppm` | `9f86244e0ed236fd9f5060ac8f607e0c5bfb66626899509eccd898ee5a217cf2` |
 | `wave-1x1.ppm` | `2e65d59f7e31be12f9d6ed7aaf5e5ed55a38be970642034b95aed71c7789201b` |
+| `wave-3x3.ppm` | `0d9acf2d3c5139cc296bd64e9eb34f785e96bdfb2a1a5fe96b039b7a90c21e19` |
+| `wave-4x4.ppm` | `609a0400e218367c0ced13575b36cb9c7eb59ce4c83655c3c6a7bee6bce886bb` |
+| `wave-5x5.ppm` | `46629d80828f0f00f9cfe91287ec363e50d02fb57598e30dd54d27bc20c35e60` |
 | `wave-7x5.ppm` | `a940a2417cb39d5782c9d45ec8d0abbe8f29384ee583fc14b01997af973980df` |
 | `wave-8x8.ppm` | `303d24a5b6a8b269c16687c0dfce83fa0065ccae5493e404eaba160c813130a1` |
 | `wave-16x16.ppm` | `41415cc6dced2c7d81fa9f14b124dea227fa574d5b7caa78896c2cc7cd4d4af0` |
@@ -67,7 +70,12 @@ It gives the same bytes each run. Each line of the script is a file and the swit
 - **`-separate`, `-mixed`:** sequential files with a scan a component, or luma alone and the chroma interleaved.
 - **`-bands`, `-spectral`:** progressive files with narrow coefficient bands and three passes of successive
   approximation (14 scans), or with spectral selection alone (5 scans).
+- **`-doubled`:** the same layout written with other sampling factors: 4:2:2 as `2x2,1x2,1x2`, 4:4:0 as
+  `2x2,2x1,2x1`, 4:4:4 as `2x1,2x1,2x1`, and grey as `2x2`. Each decodes to the pixels of the file without the
+  suffix.
 - **A size first (`17x17-420`):** the small source of that size, in each layout, grey, and 4:2:0 progressive.
+  libjpeg-turbo smooths chroma only where it is stored more than two samples wide, so the sizes 3, 4 and 5 fall
+  each side of that.
 
 Files that differ only in how the same coefficients are coded decode to the same pixels and share a hash: `420`
 and its nine variants with other tables, restarts and scans do.

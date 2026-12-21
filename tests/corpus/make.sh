@@ -58,8 +58,17 @@ make 420-bands wave -sample 2x2 -scans source/bands.scans
 make 444-bands wave -sample 1x1 -scans source/bands.scans
 make 420-spectral wave -sample 2x2 -scans source/spectral.scans
 
-# small and odd sizes, in each layout the size bears on
-for size in 1x1 7x5 8x8 16x16 17x17 33x9; do
+# the same layouts written with other sampling factors: 4:2:2 and 4:4:0 with every channel doubled the other
+# way, and 4:4:4 with every channel doubled across, so a row of blocks holds two of each
+make 422-doubled wave -sample 2x2,1x2,1x2
+make 440-doubled wave -sample 2x2,2x1,2x1
+make 444-doubled wave -sample 2x1,2x1,2x1
+make 422-doubled-progressive wave -sample 2x2,1x2,1x2 -progressive
+make grey-doubled wave -grayscale -sample 2x2
+
+# small and odd sizes, in each layout the size bears on. libjpeg-turbo smooths the chroma only where it is stored more than
+# two samples wide, so the sizes 3 to 5 wide fall each side of that
+for size in 1x1 3x3 4x4 5x5 7x5 8x8 16x16 17x17 33x9; do
   make "$size-444" "wave-$size" -sample 1x1
   make "$size-422" "wave-$size" -sample 2x1
   make "$size-420" "wave-$size" -sample 2x2
