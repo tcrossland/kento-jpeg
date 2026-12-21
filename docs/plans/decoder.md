@@ -309,10 +309,18 @@ refusal files, with no panic.
   `djpeg` warns and decodes the last, and skips a TEM marker.
 - **Stage 1, the memory figure is not public.** `Header::memory` is internal until kento's integration says
   whether a caller needs it.
-- **Stage 1, checks run.** On the tree of the commit that adds `open`, macOS aarch64: `cargo build --release`,
-  `cargo test` (28 passed), `cargo test --profile checked` (28 passed), `cargo test --target wasm32-wasip2`
-  under Wasmtime 51.0.2 (28 passed), `cargo clippy --all-targets -- -D warnings`, the same for `fuzz/`, and
-  `cargo fmt --check`, all clean.
+- **Stage 1, checks run.** On `3614483`, macOS aarch64: `cargo build --release`, `cargo test` (31 passed),
+  `cargo test --profile checked` (31 passed), `cargo test --target wasm32-wasip2 --profile checked` under
+  Wasmtime 51.0.2 (31 passed), `cargo clippy --all-targets -- -D warnings` natively and for `wasm32-wasip2`,
+  the same for `fuzz/`, and `cargo fmt --check`, all clean. The same commands were clean on `18657cd`, with 28
+  tests, before the review.
+- **Stage 1, pre-merge review.** `a536103..18657cd`, thorough. `/code-review` at high found nothing it graded
+  important. The reviewer (Sonnet, 6 min 25 s, 136,000 tokens) found no Critical finding, eight Warnings and
+  eight Suggestions. Fixed in `3614483`: the memory of a sequential file in several scans, an undefined
+  quantisation table, the TEM marker, `TooLarge`'s byte, the `# Errors` section, the rows' bound, the brief's
+  list of refusals, and five of the Suggestions. Left: the Layout line in `CLAUDE.md`, which still places the
+  errors in `src/lib.rs`, and a sweep of every spectral field through `scan` and `Progress`, which the fuzz
+  target covers in Stage 2.
 - **Stage 0, the reference command.** The hashes are of `djpeg -rgb -ppm`, not `djpeg` with no options: `-rgb`
   makes a grey file's output three channels, which the decoder's output always is, and changes nothing else.
 - **Stage 0, the edges.** What libjpeg-turbo's upsampling does at a picture's edges can't be read off `djpeg`'s
