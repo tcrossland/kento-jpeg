@@ -31,8 +31,9 @@ jobs:
             seeds: tests/corpus
             options: -dict=fuzz/open_decode.dict
           - target: agree_made
-            seeds: ""
-            options: -max_len=4096
+            # of any bytes, but long: libFuzzer grows its own from nothing, and short ones make only plain files
+            seeds: fuzz/seeds
+            options: -max_len=4096 -len_control=0
     runs-on: ubuntu-26.04
     timeout-minutes: 300
     env:
@@ -54,9 +55,12 @@ jobs:
           restore-keys: fuzz-${{ matrix.target }}-
       - name: Fuzz
         run: |
-          mkdir -p "fuzz/corpus/${{ matrix.target }}"
+          mkdir -p "fuzz/corpus/${{ matrix.target }}" fuzz/seeds
+          for seed in $(seq 200); do head -c 1500 /dev/urandom > "fuzz/seeds/$seed"; done
           cargo "+$TOOLCHAIN" fuzz run ${{ matrix.target }} "fuzz/corpus/${{ matrix.target }}" ${{ matrix.seeds }} \
             -- ${{ matrix.options }} -fork="$(nproc)" -max_total_time="$SECONDS_EACH"
+          # with -fork, libFuzzer ends as if all were well after a failure, but it does leave the input
+          test -z "$(ls -A "fuzz/artifacts/${{ matrix.target }}")"
       - name: Keep the inputs found
         if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
