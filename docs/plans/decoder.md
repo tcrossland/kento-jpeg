@@ -552,6 +552,8 @@ sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06
   more, so a Penryn, which has SSE4.1, would fault too. Fixed in the README, brief and changelog. Of its Suggestions,
   two are taken: the README's figures say they are a GitHub runner's, and the plan says the instruction counts are
   from `--emit asm`.
+- **Stage 6 on x86_64, re-run.** Light, on `e11beaf..187733d`, the Warning's fix. The reviewer (Sonnet) found no
+  Critical finding and no Warning.
 - **The Time workflow.** For Stage 6's owed x86_64 figure. `examples/time_files.py` takes the originals through kento's
   `bench/originals.py` at a pinned commit, which checks each file's SHA-256. Where a museum serves another file of the
   same picture, it rebuilds the recorded one with `jpegtran` if it can, and marks the row if not: the Met's great-wave
