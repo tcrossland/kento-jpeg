@@ -3,7 +3,7 @@
 2026-12-21. The brief is [../brief.md](../brief.md): what the crate is, the reference pixels, what is read and
 refused, and the requirements. This plan is how it gets built.
 
-**Current stage:** 2, not started. Stage 1 is done and merged. Stage 0
+**Current stage:** 2, built and awaiting its merge. Stage 1 is done and merged. Stage 0
 is done but for the x86_64 timings, owed before Stage 6 is judged.
 
 ## Shape
@@ -19,6 +19,7 @@ One crate, `kento-jpeg`, with no dependencies. A module a step, each a pure func
 | `idct` | A block of coefficients to 64 samples |
 | `upsample` | Chroma rows to full size |
 | `colour` | Planes to RGB |
+| `decode` | The scans and the segments between them, in order, to pixels |
 | `lib` | The limits, the errors and the two entry points |
 
 The public surface is small:
@@ -101,29 +102,29 @@ Sonnet 5.5 if the refusal files are written first and each check has a test.
 
 ### Stage 2: baseline, at full resolution
 
-- [ ] `bits`: a 64-bit buffer refilled several bytes at a time, byte stuffing, a marker in the data stops the
+- [x] `bits`: a 64-bit buffer refilled several bytes at a time, byte stuffing, a marker in the data stops the
       refill, and reading past the scan's end is an error, never zeros.
-- [ ] `huffman`: tables built and validated (code lengths that overflow the code space refused), a one-lookup
+- [x] `huffman`: tables built and validated (code lengths that overflow the code space refused), a one-lookup
       table for short codes with the slow path for long ones, and a combined lookup for an AC symbol's run, size
       and value.
-- [ ] `scan`, sequential: DC prediction, AC run-lengths, a coefficient index past 63 refused, restart intervals
+- [x] `scan`, sequential: DC prediction, AC run-lengths, a coefficient index past 63 refused, restart intervals
       with the marker's number checked.
-- [ ] The fuzz target reaches `header::scan`, `header::Progress` and `Header::memory` through `decode`: until
+- [x] The fuzz target reaches `header::scan`, `header::Progress` and `Header::memory` through `decode`: until
       then only unit tests reach them (owed from Stage 1's review).
-- [ ] A channel is dequantised with the table in force at its first scan, whatever a later DQT says:
+- [x] A channel is dequantised with the table in force at its first scan, whatever a later DQT says:
       `latch_quant_tables` in libjpeg-turbo's `src/jdinput.c` copies it there. A file built from bytes with a
       DQT between scans holds decoding to it.
-- [ ] Licence: for each part translated from a libjpeg-turbo file and not written from the standard
+- [x] Licence: for each part translated from a libjpeg-turbo file and not written from the standard
       (`src/jidctint.c` for the IDCT, `src/jdcolor.c` for the colour), name the file and its copyright holders
       in `NOTICE`, and correct `NOTICE`'s sentence that the code was written for this crate.
-- [ ] `idct`: libjpeg-turbo's accurate integer IDCT step for step, dequantising as it goes, with its exact
+- [x] `idct`: libjpeg-turbo's accurate integer IDCT step for step, dequantising as it goes, with its exact
       shortcut for a column of zero AC coefficients. Unit tests on single-block files against `djpeg`.
-- [ ] `idct` refuses a block out of range (decision 9): a dequantised coefficient or first-pass result past
+- [x] `idct` refuses a block out of range (decision 9): a dequantised coefficient or first-pass result past
       ±16,383, or a sample before the level shift outside −512 to 511, each computed without wrapping. Files in
       `tests/refused/` at each bound and corpus files just inside, their hashes the same from `djpeg` with and
       without `JSIMD_FORCENONE=1`. `expect.sh` hashes every file on both paths and fails if they differ.
-- [ ] `colour`: grey to RGB, YCbCr to RGB in libjpeg-turbo's fixed point, RGB copied.
-- [ ] Grey, 4:4:4 and RGB corpus files, baseline, match their hashes.
+- [x] `colour`: grey to RGB, YCbCr to RGB in libjpeg-turbo's fixed point, RGB copied.
+- [x] Grey, 4:4:4 and RGB corpus files, baseline, match their hashes.
 
 **Model:** Opus 5.5. Each part is well specified and the hash says pass or fail, but a failing hash doesn't say
 which part is wrong; the single-block IDCT tests are what make Sonnet 5.5 plausible here.
@@ -132,7 +133,8 @@ which part is wrong; the single-block IDCT tests are what make Sonnet 5.5 plausi
 
 - [ ] `upsample`: the smooth filters for 4:2:2, 4:2:0 and 4:4:0, a row at a time, with libjpeg-turbo's rounding
       (the alternating bias) and its edge rule. A baseline file keeps only the rows of samples the filter needs.
-- [ ] Non-interleaved sequential scans, and pictures whose sides aren't a multiple of the block size.
+- [ ] Non-interleaved sequential scans, and pictures whose sides aren't a multiple of the block size. Stage 2
+      built both for channels at full size; what is left is their chroma at half size.
 - [ ] CMYK and YCCK to RGB with the arithmetic the brief gives.
 - [ ] Licence: as in Stage 2, for `upsample` if it is translated from `src/jdsample.c`, and for the CMYK
       arithmetic, which follows zune-jpeg.
@@ -307,8 +309,45 @@ pixel limit for all files, with no lower one for progressive.
 **Fuzzing.** `open_decode` ran 23.5 million inputs in 61 s on an Apple M2, seeded with the corpus and the
 refusal files, with no panic; and 25.7 million in 61 s on `260969d`, after the review's fixes, with none.
 
+## Stage 2's results
+
+**What decodes.** 31 of the corpus's 100 files: the sequential ones that are grey, RGB or 4:4:4, at every size,
+with restarts, in one scan or several. All match their hashes. `decode` refuses the other 69 as `NotRead`, and
+`tests/corpus.rs` fails when one of them starts to decode, so each later stage takes its files off that list.
+
+**The arithmetic against `djpeg`.** On macOS aarch64, a grey picture of 40,000 random blocks, all in range, of 1
+to 64 coefficients up to 4,200 each, came out the same as `djpeg` 3.2.2's in all 7,680,000 bytes, with its
+vector code and without. The corpus keeps 256 blocks made the same way (`blocks.jpg`).
+
+**Fuzzing.** `open_decode`, now decoding, ran 564,924 inputs in 61 s and then 534,788 in 51 s on an Apple M2, on
+the source of `6c999d4`, seeded with the corpus and the refusal files, with no panic. That is about a fortieth
+of Stage 1's rate, since an input that opens is now decoded.
+
 ## Deviations
 
+- **Stage 2, checks run.** On `e0fe4fe`, macOS aarch64: `cargo build --release`, `cargo test` (66 passed), `cargo
+  test --profile checked` (66 passed), `cargo test --target wasm32-wasip2 --profile checked` under Wasmtime 51.0.2
+  (66 passed), `cargo clippy --all-targets -- -D warnings` natively and for `wasm32-wasip2`, the same for `fuzz/`,
+  `cargo fmt --check` for both, and `cargo package`, all clean. Linux and x86_64 have not run: the repository has
+  no remote, so no CI.
+- **Stage 2, the bounds.** The bound on a dequantised coefficient never decides alone: a block with one at 16,383
+  passes the first pass's bound, so there is no corpus file just inside it. Nor does +16,383 after the first
+  pass, which gives a sample of 512. The corpus holds a block at −16,383, one with a sample of 511 and one of
+  −512, and `tests/refused/` one past each and both signs of the coefficient. `djpeg`'s two paths differ on four
+  of those five; on the block at −16,384 they agree, so that bound is a step stricter than it need be there.
+- **Stage 2, a block off the picture** is read and not transformed, so it isn't refused for its range. It has no
+  pixel, and `decompress_onepass` in libjpeg-turbo's `src/jdcoefct.c` skips it.
+- **Stage 2, a sequential file in several scans holds samples**, a byte each, not coefficients, and
+  `Header::memory` says so. `decode` refuses a file whose figure is past what the machine can address, or that
+  there is no memory for, as `TooMuchWork`.
+- **Stage 2, the all-ones code.** `djpeg` 3.2.2 refuses `tests/refused/huffman-all-ones.jpg`: "Bogus Huffman table
+  definition".
+- **Stage 2, stricter than `djpeg` inside a scan.** The brief lists what is refused here and decoded there, and
+  docs/architecture.md which of it `djpeg` warns of. Not in this plan before: an AC symbol of no meaning in a
+  sequential file, data after the last block, and a DC coefficient past 16 bits.
+- **Stage 2, a module more.** `decode` runs the steps in order, so `lib` holds the public surface alone.
+- **Stage 2, progressive files** have their scans' headers and order checked before they are refused, which is
+  how the fuzz target reaches all of `header::scan` and `header::Progress`.
 - **Stage 1, the corpus grew.** 25 files joined it, 95 in all: five with doubled sampling factors; sizes 3, 4
   and 5 pixels a side in each layout, since libjpeg-turbo smooths 4:2:2 and 4:2:0 chroma only where it is stored
   more than two samples wide (`jinit_upsampler` in its `src/jdsample.c`); and 4:4:0 files 1 and 2 pixels wide,
