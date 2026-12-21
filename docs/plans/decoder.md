@@ -502,6 +502,15 @@ lets the compiler use vector registers for the same loops:
   `cargo test --profile checked` (83 passed), `cargo test --target wasm32-wasip2 --profile checked` under Wasmtime
   51.0.2 (83 passed), `cargo clippy --all-targets -- -D warnings` natively and for `wasm32-wasip2`, the same for
   `fuzz/`, and `cargo fmt --check`, all clean. CI has not run: the repository has no remote.
+- **Stage 6, review.** Thorough, on `25ea2bb..5b4248c`. `/code-review high` found nothing it graded important. The
+  reviewer (Sonnet, 5 min 36 s, 76,000 tokens) found no Critical finding, one Warning and three Suggestions. Against
+  `25ea2bb` it decoded 618,000 damaged corpus files with both, and every picture and every refusal was the same. The
+  Warning, that the changelog gave the native range for Wasm too, is fixed in its suggested words. Two Suggestions
+  are taken: a test of a first pass out of range in its last row alone, which no test had, and three lines of the
+  architecture document. One is left: `examples/time.rs` panics on `--best` with no count.
+- **Stage 6, checks after the review.** On `cdb87c6`, macOS aarch64: `cargo build --release`,
+  `cargo test` and `cargo test --profile checked` (84 passed each), `cargo clippy --all-targets -- -D warnings` and
+  `cargo fmt --check`, all clean.
 - **Stage 6, the model.** Done on Fable 5.2, as the plan suggests. Dequantising in the decoder and writing into
   the plane were the user's suggestions.
 - **Stage 5, review.** Thorough, on `95c941f..a972255`. `/code-review high` found one important fault, that GitHub
