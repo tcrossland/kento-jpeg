@@ -93,8 +93,9 @@ was found at. Every refusal is one of these, never a panic.
 | `TooMuchWork { why, at }` | The file has more than `MOST_SCANS` scans, or decoding it takes more memory than there is | `it would take too much work: <why> (byte <at>)` |
 
 `at` is the offset of the marker of the segment at fault, or the file's length where the file's end is the fault.
-In a scan's data it is the byte the next bit is in: the end of the data where the data ends too soon, the start
-of the block where a block is out of range, and otherwise just past the code at fault.
+In a scan's data it is the byte holding the next unread bit, which is the code itself for bits that match no code,
+and after the code for one that means nothing or runs past the 64th coefficient. Where the data ends too soon it
+is the end of the data, and where a block is out of range the start of the block.
 `NotJpeg` has none: its fault is the file's first bytes.
 `tests/refused/expected.txt` holds the whole message for each file there.
 

@@ -122,7 +122,8 @@ fn descale(sum: i32, bits: u32) -> i32 {
     (sum + (1 << (bits - 1))) >> bits
 }
 
-/// One line's 8-point inverse DCT, its results `CONST_BITS` bits above its inputs' scale and not yet rounded. Inputs up to `MOST` either side of 0 keep every sum in 32 bits.
+/// One line's 8-point inverse DCT, its results `CONST_BITS` bits above its inputs' scale and not yet rounded.
+/// Inputs up to `MOST` either side of 0 keep every sum in 32 bits.
 #[inline(always)]
 fn transform(input: [i32; 8]) -> [i32; 8] {
     // the even part

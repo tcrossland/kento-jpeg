@@ -342,6 +342,14 @@ of Stage 1's rate, since an input that opens is now decoded.
 
 ## Deviations
 
+- **Stage 2, pre-merge review.** `409e280..2f53c16`, thorough. `/code-review` at high found nothing it graded
+  important. The reviewer (Sonnet) found no Critical finding, two Warnings and three Suggestions. It ran 14,102
+  damaged corpus files and 182 more from `cjpeg`: no panic, and every file that decoded matched `djpeg`. Fixed
+  since: this record for `2f53c16`, what the docs say of where an error in a scan's data is placed, and two long
+  lines. No re-run: the fixes are to prose, in the wording the finding gave. Left: the message for a missing
+  restart marker, which says the data goes on after its last block.
+- **Stage 2, checks run on `2f53c16`**, after the IDCT changed: the commands below but `cargo package`, all clean,
+  with 67 tests passed each way. `open_decode` ran 645,275 inputs in 46 s with no panic.
 - **Stage 2, checks run.** On `e0fe4fe`, macOS aarch64: `cargo build --release`, `cargo test` (66 passed), `cargo
   test --profile checked` (66 passed), `cargo test --target wasm32-wasip2 --profile checked` under Wasmtime 51.0.2
   (66 passed), `cargo clippy --all-targets -- -D warnings` natively and for `wasm32-wasip2`, the same for `fuzz/`,
