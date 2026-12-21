@@ -13,19 +13,43 @@ const ZIGZAG: [u8; 64] = [
     52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
 ];
 
+/// How many rows of each channel are kept from one row of units to the next, for upsampling: chroma of half the
+/// height needs the row above its last, and the two rows of luma over that last row wait for the row below it.
+pub(crate) const KEPT: usize = 2;
+
 /// Some rows of one channel's samples, `stride` to a row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Samples {
     /// The channel's index in the frame.
     pub channel: usize,
     pub stride: usize,
+    /// The channel's row that follows the first `kept` rows held.
+    pub top: usize,
+    pub kept: usize,
     pub samples: Vec<u8>,
 }
 
 impl Samples {
-    /// The first `width` samples of row `row`.
+    /// The first `width` samples of the channel's row `row`, which is one of those held.
     pub(crate) fn row(&self, row: usize, width: usize) -> &[u8] {
-        &self.samples[row * self.stride..][..width]
+        &self.samples[(row + self.kept - self.top) * self.stride..][..width]
+    }
+
+    /// The channel's row after the last one held.
+    pub(crate) fn end(&self) -> usize {
+        self.top + self.samples.len() / self.stride - self.kept
+    }
+
+    /// The rows held but those kept from before.
+    pub(crate) fn new_rows(&self) -> &[u8] {
+        &self.samples[self.kept * self.stride..]
+    }
+
+    /// Moves the last `kept` rows to the front, and makes the rest room for the rows after them.
+    fn advance(&mut self) {
+        self.top = self.end();
+        let kept = self.samples.len() - self.kept * self.stride;
+        self.samples.copy_within(kept.., 0);
     }
 }
 
@@ -43,8 +67,8 @@ struct Channel {
 }
 
 /// Reads the data of a scan of a sequential file, which starts at byte `start`. `each` is given the scan's
-/// channels' samples, in the scan's order, once for each row of the scan's units, from the top. Returns the
-/// offset of the marker after the data.
+/// channels' samples, in the scan's order, once for each row of the scan's units, from the top, with the last
+/// `KEPT` rows of the row of units before. Returns the offset of the marker after the data.
 ///
 /// Each channel is dequantised with the table in force now. A sequential file codes a channel in one scan, so
 /// that is the table at its first scan, which libjpeg-turbo keeps (`latch_quant_tables` in its `src/jdinput.c`).
@@ -95,7 +119,9 @@ pub(crate) fn sequential(
             Samples {
                 channel: part.index,
                 stride,
-                samples: vec![0; 8 * channel.unit.1 * stride],
+                top: 0,
+                kept: KEPT,
+                samples: vec![0; (KEPT + 8 * channel.unit.1) * stride],
             }
         })
         .collect();
@@ -123,7 +149,7 @@ pub(crate) fn sequential(
                 let samples = idct::samples(&coefficients, &channel.quant)
                     .map_err(|fault| before.error(fault))?;
                 let stride = rows.stride;
-                for (into, from) in rows.samples[8 * y * stride..]
+                for (into, from) in rows.samples[(KEPT + 8 * y) * stride..]
                     .chunks_exact_mut(stride)
                     .zip(samples.as_chunks::<8>().0)
                 {
@@ -133,6 +159,7 @@ pub(crate) fn sequential(
         }
         if unit_x == across - 1 {
             each(&rows);
+            rows.iter_mut().for_each(Samples::advance);
         }
     }
     bits.finish()

@@ -17,8 +17,8 @@ use zune_jpeg::zune_core::options::DecoderOptions;
 
 const CORPUS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/corpus");
 
-/// Files zune-jpeg decodes to other pixels than `djpeg`: none.
-const ORACLE_DIFFERS: [&str; 0] = [];
+/// Files zune-jpeg refuses or decodes to other pixels than `djpeg`: those whose luma is four blocks tall in a unit.
+const ORACLE_DIFFERS: [&str; 2] = ["420-tall.jpg", "440-tall.jpg"];
 
 /// The hashes a file of `sha256sum`'s lines holds, by file name.
 fn hashes(name: &str) -> BTreeMap<String, String> {
@@ -55,34 +55,23 @@ fn ppm_hash(width: usize, height: usize, rgb: &[u8]) -> String {
 }
 
 /// A file's pixels as the second oracle decodes them: strict, and scalar code alone.
-fn oracle(name: &str) -> String {
+fn oracle(name: &str) -> Option<String> {
     let file = fs::read(Path::new(CORPUS).join(name)).unwrap();
     let options = DecoderOptions::default()
         .set_strict_mode(true)
         .set_use_unsafe(false)
         .jpeg_set_out_colorspace(ColorSpace::RGB);
     let mut decoder = JpegDecoder::new_with_options(ZCursor::new(&file), options);
-    let rgb = decoder.decode().unwrap_or_else(|e| panic!("{name}: {e}"));
-    let (width, height) = decoder.dimensions().unwrap();
-    ppm_hash(width, height, &rgb)
+    let rgb = decoder.decode().ok()?;
+    let (width, height) = decoder.dimensions()?;
+    Some(ppm_hash(width, height, &rgb))
 }
 
-/// Whether a file is of a kind that isn't decoded yet, by its name: progressive, chroma smaller than luma, or four
-/// channels.
+/// Whether a file is of a kind that isn't decoded yet, by its name: progressive.
 fn not_yet(name: &str) -> bool {
-    [
-        "progressive",
-        "bands",
-        "spectral",
-        "420",
-        "422",
-        "440",
-        "cmyk",
-        "ycck",
-        "great-wave",
-    ]
-    .iter()
-    .any(|kind| name.contains(kind))
+    ["progressive", "bands", "spectral"]
+        .iter()
+        .any(|kind| name.contains(kind))
 }
 
 #[test]
@@ -109,7 +98,7 @@ fn every_file_decodes_to_its_hash() {
             Err(refusal) => panic!("{name}: {refusal}"),
         }
     }
-    assert_eq!(decoded, 31);
+    assert_eq!(decoded, 82);
 }
 
 #[test]
@@ -133,7 +122,7 @@ fn every_file_has_one_expected_hash() {
 fn the_second_oracle_gives_the_reference_pixels() {
     let differs: Vec<String> = hashes("expected.sha256")
         .into_iter()
-        .filter(|(name, expected)| oracle(name) != *expected)
+        .filter(|(name, expected)| oracle(name).as_ref() != Some(expected))
         .map(|(name, _)| name)
         .collect();
     assert_eq!(differs, ORACLE_DIFFERS);
@@ -146,7 +135,7 @@ fn the_four_channel_files_decode_as_the_second_oracle_decodes_them() {
     let made: BTreeMap<String, String> = files()
         .into_iter()
         .filter(|name| name.starts_with("cmyk") || name.starts_with("ycck"))
-        .map(|name| (oracle(&name), name))
+        .map(|name| (oracle(&name).expect(&name), name))
         .map(|(hash, name)| (name, hash))
         .collect();
     if std::env::var_os("KENTO_JPEG_BLESS").is_some() {
