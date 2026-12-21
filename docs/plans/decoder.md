@@ -5,7 +5,7 @@ refused, and the requirements. This plan is how it gets built.
 
 **Current stage:** 7, all but done: kento's main has depended on 0.1.0 since 2026-12-21, and comic-spec's traces are
 still to be remade. Stages 1 to 4 are done and merged. One thing is owed from the stages between, and 0.1.0 was
-released without it by the user's decision: Stage 5's long fuzz run, whose time is still to be agreed. Stage 6's
+released without it by the user's decision: Stage 5's long fuzz run, of which 4.1 CPU-hours ran on 2026-12-21. Stage 6's
 x86_64 timings were made on 2026-12-21, after the release.
 
 ## Shape
@@ -169,7 +169,8 @@ the standard most often got wrong, and the errors are small and far from their c
 - [x] Limits under test: a file at each limit is read and one past it refused, from the header where the brief
       says so. The scan limit's worst case timed and recorded.
 - [ ] A run of each of the three targets for an agreed time (proposed: 24 CPU-hours each), and a scheduled fuzz job in CI.
-      The job is written, and hasn't run: there is no remote. The long run waits for its time to be agreed.
+      The job is written. A first long run gave `open_decode` 2.6 CPU-hours, `agree` 1.4 and `agree_made` 0.1, and
+      was stopped there (Stage 5's results).
 - [x] Every `Error` message read through once for plain words; every public item documented with its `# Errors`.
 
 **Model:** Opus 5.5. The fuzz targets are simple; judging what a disagreement means is not.
@@ -429,6 +430,16 @@ inputs, `agree` 1,959,922 and `agree_made` 847,570, from its short inputs. From 
 `agree_made` ran 288,358 more in eight minutes with one worker. The review ran some 990,000 of `agree_made` and 2.4
 million of `agree`. No panic and no disagreement. That is under an hour of CPU time a target, against the 24 CPU-hours
 proposed.
+
+**The long run.** On 2026-12-21, on `ad8b696`, from 21:09 to 22:16 with pauses, on an Apple M2: libFuzzer `-fork=4`,
+each target in turn in rounds of up to 30 minutes, from the saved inputs of the earlier runs and the main checkout's,
+with `fuzz/open_decode.dict` for the first two and `-max_len=4096 -len_control=0` for `agree_made`. CPU time, from
+`getrusage` over finished rounds and so a little short of the true figure: `open_decode` 2.6 hours, `agree` 1.4 and
+`agree_made` 0.1, 4.1 in all, against the 72 proposed. The user stopped it there. Each round's log replaced the last,
+so execution counts are known only for the last round of each: `agree` ran 12,103,439 inputs in 21 minutes,
+`open_decode` 2,679,248 in 2.3 and `agree_made` 147,885 in one. No panic, no disagreement, no timeout and no
+out-of-memory; nothing was left in `fuzz/artifacts/`. The saved inputs grew to 4,810 for `open_decode`, 2,254 for
+`agree` and 4,203 for `agree_made`. `agree_made` had a single one-minute round, so it is the least tested.
 
 ## Stage 6's results
 
