@@ -3,8 +3,9 @@
 2026-12-21. The brief is [../brief.md](../brief.md): what the crate is, the reference pixels, what is read and
 refused, and the requirements. This plan is how it gets built.
 
-**Current stage:** 6, not started. Stages 1 to 4 are done and merged. Stage 5 is merged but for its long fuzz run,
-whose time is still to be agreed. Stage 0 is done but for the x86_64 timings, owed before Stage 6 is judged.
+**Current stage:** 6, built on aarch64 and in Wasm and inside its target there; not judged, since the x86_64
+timings are still owed. Stages 1 to 4 are done and merged. Stage 5 is merged but for its long fuzz run, whose time
+is still to be agreed.
 
 ## Shape
 
@@ -175,12 +176,14 @@ the standard most often got wrong, and the errors are small and far from their c
 ### Stage 6: speed
 
 - [ ] A bench (`benches/` or an example) over kento's originals, a progressive set and a 100-megapixel file,
-      against zune-jpeg 0.5.17 with vector code off, on aarch64 and x86_64.
-- [ ] Profile, then tune what the profile names. Candidates: the Huffman tables' widths, the IDCT's sparse
+      against zune-jpeg 0.5.17 with vector code off, on aarch64 and x86_64. `examples/time.rs` is it, and aarch64
+      and Wasm are measured; x86_64 is not.
+- [x] Profile, then tune what the profile names. Candidates: the Huffman tables' widths, the IDCT's sparse
       shortcuts, colour conversion by table or by multiply, bounds checks the compiler can't remove from the
       inner loops (fixed-size arrays and chunked iteration, never `unsafe`).
-- [ ] Every corpus hash unchanged after each change, and the fuzz targets run again at the end.
-- [ ] The result against the 1.2× target recorded here; a shortfall is the user's to accept or not.
+- [x] Every corpus hash unchanged after each change, and the fuzz targets run again at the end.
+- [ ] The result against the 1.2× target recorded here; a shortfall is the user's to accept or not. Recorded for
+      aarch64 and Wasm in Stage 6's results, with no shortfall; x86_64 is owed.
 
 **Model:** Fable 5.2. It is a trial with no fixed answer, and each change must keep the pixels exact.
 
@@ -419,8 +422,88 @@ inputs, `agree` 1,959,922 and `agree_made` 847,570, from its short inputs. From 
 million of `agree`. No panic and no disagreement. That is under an hour of CPU time a target, against the 24 CPU-hours
 proposed.
 
+## Stage 6's results
+
+Measured 2026-12-21 on an Apple M2 with `examples/time.rs`, on `ee885c3`: the best of nine decodes by each decoder,
+taken in turn, against zune-jpeg 0.5.17 with its vector code off. The bench stops if the two give different pixels,
+and they gave the same for every file.
+
+**What the profile named.** On `main` the IDCT took twice the time zune-jpeg's did and colour conversion about
+twice; Huffman decoding was level. zune-jpeg has shortcuts for a block of DC alone and one in a 4 × 4 corner.
+
+**What changed.** `scan` multiplies each coefficient by its quantisation step as it reads it and notes the last row
+and column it filled; `idct` transforms that corner alone, in one of six sizes (1 × 1, 2 × 2, 4 × 4, 8 × 4, 4 × 8,
+8 × 8), does its second pass a row at a time, checks its ranges with a running maximum, and writes its rows
+straight into the plane. No corpus hash moved, and a unit test holds each corner to the whole transform, refusals
+included.
+
+**Native, milliseconds.** The first three sequential rows are 4:4:4, the three sailing boats 125 to 127 megapixels.
+
+| File | Megapixels | kento-jpeg | zune-jpeg | Ratio | Ratio on `main` |
+| --- | --- | --- | --- | --- | --- |
+| dance-class | 14.8 | 77.1 | 76.9 | 1.00 | 1.24 |
+| glittering-sea | 55.6 | 277.7 | 281.8 | 0.98 | 1.20 |
+| great-wave | 10.0 | 40.8 | 41.8 | 0.97 | 1.37 |
+| madame-x | 9.3 | 33.6 | 32.6 | 1.03 | 1.54 |
+| wheat-field | 12.7 | 90.9 | 86.5 | 1.04 | 1.16 |
+| grande-jatte-study | 2.6 | 19.5 | 19.0 | 1.02 | 1.01 |
+| harvesters | 10.7 | 40.7 | 37.4 | 1.09 | 1.18 |
+| mada-primavesi | 11.1 | 47.1 | 44.0 | 1.06 | 1.14 |
+| mona-lisa | 5.4 | 26.0 | 24.8 | 1.04 | 1.10 |
+| red-fuji | 10.3 | 40.2 | 37.6 | 1.06 | 1.16 |
+| rhinoceros | 11.6 | 43.7 | 40.2 | 1.08 | 1.18 |
+| takiyasha | 7.7 | 29.8 | 26.9 | 1.10 | 1.25 |
+| young-woman | 13.3 | 46.1 | 42.6 | 1.08 | 1.21 |
+| sailing-boats-evening | 125.8 | 382.3 | 340.9 | 1.12 | 1.31 |
+| sailing-boats-mist | 127.2 | 402.2 | 359.7 | 1.11 | 1.31 |
+| sailing-boats-night | 125.3 | 428.9 | 384.8 | 1.11 | 1.27 |
+| sudden-shower, progressive | 2.5 | 65.7 | 75.0 | 0.87 | 0.85 |
+| great-wave, made progressive | 10.0 | 104.1 | 107.3 | 0.97 | 0.99 |
+| mona-lisa, made progressive | 5.4 | 70.1 | 79.6 | 0.88 | 0.86 |
+| glittering-sea, made progressive | 55.6 | 702.9 | 749.0 | 0.93 | 0.91 |
+
+Every file is inside the target of 1.2, the worst at 1.12. The three made progressive are `jpegtran -progressive`
+of the originals.
+
+**Wasm**, `wasm32-wasip2` under Wasmtime 51.0.2, best of seven, as built by default and with `simd128`, which only
+lets the compiler use vector registers for the same loops:
+
+| File | Default: kento-jpeg / zune-jpeg, ms | Ratio | On `main` | `simd128`: kento-jpeg / zune-jpeg, ms | Ratio |
+| --- | --- | --- | --- | --- | --- |
+| great-wave | 105.3 / 102.2 | 1.03 | 1.79 | 70.1 / 64.4 | 1.08 |
+| harvesters | 115.8 / 107.9 | 1.07 | 1.32 | 68.8 / 61.5 | 1.11 |
+| madame-x | 85.2 / 85.2 | 1.00 | 1.91 | 56.8 / 51.3 | 1.10 |
+| mona-lisa | 70.2 / 65.4 | 1.07 | 1.27 | 47.4 / 42.6 | 1.11 |
+| young-woman | 134.7 / 128.4 | 1.04 | 1.34 | 78.3 / 72.1 | 1.08 |
+| great-wave, made progressive | 193.5 / 260.4 | 0.74 | 0.91 | 151.9 / 208.2 | 0.72 |
+
+**Tried and left out**, each measured on the M2 and no faster:
+
+- Colour conversion through tables of the products: three times the time of the multiplies, which the compiler
+  already turns into vector code. Sixteen pixels at a time with a loop a channel: slower too.
+- The second pass over all eight rows together, with the block turned about between the passes, three ways: by
+  indexed loops, by interleaving steps, and by whole-word steps on 16-bit values. None beat a row at a time.
+- The second pass as a sum of each value times fixed weights: no faster.
+- A 6 × 6 corner: as slow as the whole transform.
+- The first pass's results narrowed to 16 bits: 3 to 8% slower. The second pass with every product one of two
+  16-bit numbers as well: 5 to 16% slower natively and 7 to 16% in Wasm as built by default; with `simd128`,
+  from 2% faster to 8% slower. Its gain, if any, would be on x86_64, which wasn't measured.
+- Dequantising in the decoder without the corner noted, and writing into the plane alone: each 2 to 5% slower
+  than before. Together with the corner they are what is kept.
+
+**Fuzzing.** On `ee885c3` but for comments, two workers for three minutes each: `open_decode` 1,732,828 inputs,
+`agree` 948,830 and `agree_made` 295,086. No panic and no disagreement.
+
+**Owed.** x86_64, natively. Until then the target is met on aarch64 and in Wasm only.
+
 ## Deviations
 
+- **Stage 6, checks run.** On `ee885c3`, macOS aarch64: `cargo build --release`, `cargo test` (83 passed),
+  `cargo test --profile checked` (83 passed), `cargo test --target wasm32-wasip2 --profile checked` under Wasmtime
+  51.0.2 (83 passed), `cargo clippy --all-targets -- -D warnings` natively and for `wasm32-wasip2`, the same for
+  `fuzz/`, and `cargo fmt --check`, all clean. CI has not run: the repository has no remote.
+- **Stage 6, the model.** Done on Fable 5.2, as the plan suggests. Dequantising in the decoder and writing into
+  the plane were the user's suggestions.
 - **Stage 5, review.** Thorough, on `95c941f..a972255`. `/code-review high` found one important fault, that GitHub
   would drop the fuzz job's saved inputs between weekly runs, fixed by running twice a week. The reviewer (Sonnet,
   14 min 17 s, 120,000 tokens) found no Critical finding and three Warnings, all fixed: no test had a band end in a code
