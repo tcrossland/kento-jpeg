@@ -141,7 +141,7 @@ licences, the IJG licence and a 3-clause BSD licence, are permissive (read from 
 - Every kento trace of a JPEG changes once, when kento takes the decoder up, since kento's pinned decoder doesn't
   give the reference pixels. kento's stage hashes and expected traces are made again then, and its callers'
   committed traces with them.
-- The code itself. The estimate was 1,500 to 2,500 lines with tests apart, and `src/` came to about 2,550.
+- The code itself. The estimate was 1,500 to 2,500 lines with tests apart, and `src/` came to about 2,600.
 
 ## Done when
 
