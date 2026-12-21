@@ -3,9 +3,10 @@
 2026-12-21. The brief is [../brief.md](../brief.md): what the crate is, the reference pixels, what is read and
 refused, and the requirements. This plan is how it gets built.
 
-**Current stage:** 6, built on aarch64 and in Wasm and inside its target there; not judged, since the x86_64
-timings are still owed. Stages 1 to 4 are done and merged. Stage 5 is merged but for its long fuzz run, whose time
-is still to be agreed.
+**Current stage:** 7, begun on 2026-12-21 with the release of 0.1.0, which kento will depend on. Stages 1 to 4 are
+done and merged. Two things are owed from the stages between, and 0.1.0 is released without them by the user's
+decision: Stage 5's long fuzz run, whose time is still to be agreed, and Stage 6's x86_64 timings, without which it is
+judged on aarch64 and in Wasm only.
 
 ## Shape
 
@@ -498,6 +499,11 @@ lets the compiler use vector registers for the same loops:
 
 ## Deviations
 
+- **0.1.0, checks run.** On `ed4ce51`, macOS aarch64: `cargo build --release`, `cargo test`, `cargo test --profile
+  checked` and `cargo test --target wasm32-wasip2 --profile checked` under Wasmtime 51.0.2 (84 passed and 1 doc-test
+  each), `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo doc --no-deps` with warnings denied
+  and `cargo publish --dry-run`, all clean. CI passed on `6013290` on macOS aarch64, Linux aarch64, Linux x86_64 and
+  in Wasm, the repository's first runs there.
 - **The rest of the documentation audit, checks and review.** On `3d9b133`, macOS aarch64: `cargo build
   --release`, `cargo test` (84 passed, and 1 doc-test), `cargo clippy --all-targets -- -D warnings`, `cargo fmt
   --check` and `cargo doc --no-deps` with warnings and missing documentation denied, all clean. Review: light, on
