@@ -3,8 +3,8 @@
 2026-12-21. The brief is [../brief.md](../brief.md): what the crate is, the reference pixels, what is read and
 refused, and the requirements. This plan is how it gets built.
 
-**Current stage:** 5, not started. Stages 1 to 4 are done and merged. Stage 0
-is done but for the x86_64 timings, owed before Stage 6 is judged.
+**Current stage:** 5, built, with the agreed fuzzing time still to settle and run. Stages 1 to 4 are done and
+merged. Stage 0 is done but for the x86_64 timings, owed before Stage 6 is judged.
 
 ## Shape
 
@@ -158,16 +158,17 @@ the standard most often got wrong, and the errors are small and far from their c
 
 ### Stage 5: hardening
 
-- [ ] The `agree` fuzz target: whenever `kento-jpeg` accepts a file, zune-jpeg 0.5.17 in strict mode must accept
+- [x] The `agree` fuzz target: whenever `kento-jpeg` accepts a file, zune-jpeg 0.5.17 in strict mode must accept
       it and give the same pixels, but where luma is four blocks tall in a unit (Stage 3's results). A block refused as out of range (decision 9) is no disagreement, and without
       that rule the target would find one at once. If zune-jpeg differs inside the bounds, the target's claim
       narrows and the difference is recorded. Seeded from the corpus. If mutation alone rarely yields accepted files, add a
       small test-only writer in the fuzz crate that turns fuzz input into a valid file (tables, layout, scan
       script and coefficients chosen by the input).
-- [ ] Limits under test: a file at each limit is read and one past it refused, from the header where the brief
+- [x] Limits under test: a file at each limit is read and one past it refused, from the header where the brief
       says so. The scan limit's worst case timed and recorded.
 - [ ] A run of both targets for an agreed time (proposed: 24 CPU-hours each), and a scheduled fuzz job in CI.
-- [ ] Every `Error` message read through once for plain words; every public item documented with its `# Errors`.
+      The job is written, and hasn't run: there is no remote. The long run waits for its time to be agreed.
+- [x] Every `Error` message read through once for plain words; every public item documented with its `# Errors`.
 
 **Model:** Opus 5.5. The fuzz targets are simple; judging what a disagreement means is not.
 
@@ -390,8 +391,42 @@ the reference does. `open_decode` ran 284,255 inputs in 46 s on `c82f232`. No pa
 **Timings**, as in Stage 3's results: large, progressive, 4:4:4, 76.1 ms against zune-jpeg's 72.1 (1.06); 4:2:0, 51.5
 against 52.0 (0.99). Both are inside Stage 6's target. Sequential files are as they were.
 
+## Stage 5's results
+
+**Two targets, not one.** `agree` takes any bytes. Few mutated files decode, so `agree_made` turns the bytes into a
+valid file (`fuzz/src/made.rs`): its size, layout, colour, tables, scan script, restarts and coefficients. It also
+holds the file to the same coefficients stored in the plainest way, which checks the layouts zune-jpeg can't.
+
+**Where zune-jpeg 0.5.17 differs.** Beside luma four blocks tall in a unit, it refuses an interleaved scan of later DC
+bits that names a DC table never defined. Such a scan uses no table, and `djpeg` decodes the file, so `agree` leaves
+out that refusal and no other. Nothing else differed.
+
+**Against `djpeg`.** Of 6,000 made files, 4,568 decode and the rest are out of range. `djpeg` gives the same pixels
+for the 4,215 it can convert to RGB, with its vector code and without, the four-block layouts among them.
+
+**What the targets catch.** Four faults put into a copy, one at a time, each failed the test of 3,000 made files:
+Stage 4's panic, a sign lost in a later AC bit, the last quantisation table used in place of the first, and a DC
+prediction kept over a restart.
+
+**Limits.** Each has a test at it and one past it: the side and the pixels from the frame header, 100 scans and 101,
+and the memory a 32-bit machine can address. Times and peak memory at 150 megapixels are in `docs/architecture.md`; the worst, a
+0.9 MB file of 100 scans, takes 4.1 s.
+
+**Fuzzing so far.** On 2026-12-21, on `0bbc2a9`, two workers each for nine minutes: `open_decode` 3,398,846
+inputs, `agree` 1,959,922 and `agree_made` 847,570, from its short inputs. No panic and no disagreement. That is
+about 18 CPU-minutes a target, against the 24 CPU-hours proposed.
+
 ## Deviations
 
+- **Stage 5, checks run.** On `0bbc2a9`, macOS aarch64: `cargo build --release`, `cargo test`, `cargo test --profile
+  checked` and `cargo test --target wasm32-wasip2 --profile checked` under Wasmtime (80 passed each), `cargo clippy
+  --all-targets -- -D warnings` natively and for `wasm32-wasip2`, the same for `fuzz/`, `fuzz/`'s three tests, and
+  `cargo fmt --check`, all clean. `cargo publish --dry-run`, and `fuzz/`'s clippy and format again, on the commit
+  before this record, clean.
+- **Stage 5, the fuzz job.** libFuzzer from no seeds kept to inputs of under 40 bytes and missed a planted fault that
+  long seeds find in a second, so the job makes long ones. With `-fork` it exits 0 after a failure, since its status is
+  77 × 256, so the job fails if an input was left in `fuzz/artifacts/`.
+- **Stage 5, messages.** All were read through. One changed: a scan's "bits 0 and 0" are now "bit positions 0 and 0".
 - **Stage 4, review.** Thorough, on `a98def4..2a73bce`. `/code-review high` found nothing it graded important. The
   reviewer (Sonnet, 10 min 5 s, 133,000 tokens) found no Critical finding and no Warning, and made three Suggestions,
   all taken: the doc of `Error::Damaged`, the architecture's list of what is changed in place, and long lines. It
