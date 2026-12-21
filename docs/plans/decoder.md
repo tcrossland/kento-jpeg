@@ -551,6 +551,8 @@ sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06
 
 ## Deviations
 
+- **CI tests Wasm with `simd128` on too, review.** Light, on `1fba77c..c625d01`, with no `/code-review` before it. The
+  reviewer (Sonnet, at low effort) found nothing.
 - **CI tests Wasm with `simd128` on too.** A step in the `wasm` job, since the README advises the flag. Checked on
   `1fba77c` plus the change, with the step's command and flag, under Wasmtime 51.0.2: 86 passed, and with Wasmtime's
   SIMD turned off the module is refused, so the flag takes effect. No Rust source changed.
