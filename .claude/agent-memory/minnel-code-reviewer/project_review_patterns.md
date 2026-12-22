@@ -44,3 +44,6 @@ Seen in the Stage 1 review and its re-run (branch feat/headers, 2026-12-21). Re-
   (exit 1).
 - **Mutate each match arm separately (2026-12-21).** Where a flag such as `check` is passed per arm, a test can cover
   one arm and miss the rest; a quantisation table with a 0 at the place a size depends on hides that size's refusal.
+- **Summary prose rounds a claim past its source (README "Why", 2026-12-22).** Divide out each timing summary file by
+  file from the commit message's figures, and hold shortened invariants to CLAUDE.md's wording ("before anything
+  proportional to it is allocated", not "before anything"). "Used only by tests and fuzz targets" forgets `examples/`.

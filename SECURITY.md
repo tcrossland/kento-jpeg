@@ -16,7 +16,7 @@ The crate forbids `unsafe` and has no dependencies, so it has no memory-unsafe c
 A wrong pixel or a wrong refusal is a bug and not a vulnerability: open an
 [issue](https://github.com/tcrossland/kento-jpeg/issues) for it, with the file.
 
-Not covered: faults in zune-jpeg or sha2, which only the tests and the fuzz targets use and which are not in the
+Not covered: faults in zune-jpeg or sha2, which only the tests, examples and fuzz targets use and which are not in the
 published crate; and memory a caller allows by opening a file with large `Limits`.
 
 ## How to report

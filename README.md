@@ -31,9 +31,9 @@ build that must give the same bytes on a laptop, on a server and in Wasm.
   libjpeg-turbo warns or says nothing and decodes it. So is a block outside the range in which libjpeg-turbo's own
   scalar and vector code agree. No pixels are recovered from a damaged file.
 - **Small enough to read.** About 2,600 lines, with `unsafe` forbidden.
-- **Written for untrusted files.** The size is checked against the caller's limits before anything is allocated, and
-  the work a file can ask for is bounded. 72 CPU-hours of fuzzing found no panic and no pixel that differs from a
-  second decoder's.
+- **Written for untrusted files.** The size is checked against the caller's limits before anything proportional to
+  it is allocated, and the work a file can ask for is bounded. 72 CPU-hours of fuzzing found no panic and no pixel
+  that differs from a second decoder's.
 
 ## Use
 
@@ -103,7 +103,7 @@ An engine without SIMD refuses to compile a module built so, even if it never de
 - **To open whatever people send**, damaged files included: libjpeg-turbo, or zune-jpeg in Rust. kento-jpeg refuses
   files they decode.
 - **For speed first:** a decoder with hand-written vector code. On an Apple M2, zune-jpeg as shipped decodes three
-  sequential files in about three quarters of kento-jpeg's time; a progressive one takes it a sixth longer.
+  sequential files in 0.74 to 0.85 of kento-jpeg's time; a progressive one takes it a sixth longer.
 - **For 12-bit, lossless or arithmetic-coded files, or chroma at 4:1:1:** libjpeg-turbo reads them, and kento-jpeg
   refuses them.
 - **For scaled decoding, output other than 8-bit RGB, or reading a file a piece at a time:** none is here.
