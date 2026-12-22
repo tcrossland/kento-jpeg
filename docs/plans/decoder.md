@@ -551,6 +551,14 @@ sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06
 
 ## Deviations
 
+- **The long run stopped on an Adobe segment.** On 2026-12-22, on `3301b0e`, `agree` made a four-channel file with an
+  Adobe segment after its scan, whose colour transform is 255. zune-jpeg refuses it; kento-jpeg had settled the colours
+  and passes over it. `djpeg` does too: the same segment in 4:2:0 and grey files, sequential and progressive, before a
+  scan where a JFIF segment or one channel settles the colours and after it, changes no pixel and brings no warning,
+  and nor does one too short to hold a transform, which zune-jpeg also refuses. `agree` now leaves out both refusals.
+  No decoder change. CPU-hours when it stopped: `open_decode` 5.4, `agree` 2.9, `agree_made` 3.1. Checked on `59d6c15`
+  plus this and the change below: `cargo test --locked` (86 passed), `cargo clippy --all-targets -- -D warnings` and
+  `cargo fmt --check`, and the same three in `fuzz/` (4 passed), all clean; the file that stopped the run passes.
 - **The new corpus files broke a fuzz crate test on main.** Three of the photographs are past the fuzz targets' limit of
   2^20 pixels, which `the_corpus_agrees_but_where_the_oracle_cant_check` read the corpus with, so CI failed on
   `59d6c15`. The fuzz crate's tests hadn't been run on that branch. The test now has limits of its own.

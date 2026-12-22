@@ -56,6 +56,10 @@ pub fn checkable(file: &[u8]) -> bool {
 /// has defined. Such a scan reads bits and no codes, so `djpeg` decodes it, and so does kento-jpeg. It refuses a scan
 /// that needs a table it doesn't have, so no other file it decodes gets that refusal. Were it to stop, this would not
 /// see it: its own tests hold that refusal.
+///
+/// It refuses an Adobe segment with a colour transform past 2, or too short to have one, wherever it is. `djpeg`
+/// passes over one that doesn't settle the colours: after the first scan, in a grey file, after a JFIF segment, or too
+/// short. So does kento-jpeg, which refuses a file whose colours need a transform it doesn't know.
 pub fn agree(file: &[u8], pixels: &[u8]) {
     if !checkable(file) {
         return;
@@ -66,7 +70,14 @@ pub fn agree(file: &[u8], pixels: &[u8]) {
         .jpeg_set_out_colorspace(ColorSpace::RGB);
     let theirs = match JpegDecoder::new_with_options(ZCursor::new(file), options).decode() {
         Ok(theirs) => theirs,
-        Err(DecodeErrors::Format(why)) if why.starts_with("DC Huffman table at index") => return,
+        Err(DecodeErrors::Format(why))
+            if ["DC Huffman table at index", "Unknown Adobe colorspace"]
+                .iter()
+                .any(|start| why.starts_with(start)) =>
+        {
+            return;
+        }
+        Err(DecodeErrors::FormatStatic("Too short of a length for App14 segment")) => return,
         Err(refusal) => panic!("zune-jpeg refuses a file kento-jpeg decodes: {refusal}"),
     };
     assert_eq!(theirs.len(), pixels.len(), "the sizes differ");
@@ -137,6 +148,37 @@ mod tests {
             let ours = pixels(&filled).unwrap();
             assert_eq!(checkable(&filled), can);
             agree(&filled, &ours);
+        }
+    }
+
+    #[test]
+    fn an_adobe_segment_that_settles_nothing_changes_nothing() {
+        let corpus = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/corpus/");
+        let unknown = b"\xFF\xEE\x00\x0EAdobe\0\x64\0\0\0\0\xFF".as_slice();
+        let short = b"\xFF\xEE\x00\x0DAdobe\0\x64\0\0\0\0".as_slice();
+        // the first three have a JFIF segment or are grey, so one before the scan settles nothing either
+        for (name, first_too) in [
+            ("420.jpg", true),
+            ("420-progressive.jpg", true),
+            ("grey.jpg", true),
+            ("cmyk.jpg", false),
+            ("ycck.jpg", false),
+        ] {
+            let file = fs::read(corpus.to_owned() + name).unwrap();
+            let plain = pixels(&file).unwrap();
+            let end = file.len() - 2;
+            for segment in [unknown, short] {
+                let last = [&file[..end], segment, &file[end..]].concat();
+                let first = [&file[..2], segment, &file[2..]].concat();
+                for with in [Some(last), first_too.then_some(first)]
+                    .into_iter()
+                    .flatten()
+                {
+                    let ours = pixels(&with).unwrap();
+                    assert!(ours == plain, "{name}");
+                    agree(&with, &ours);
+                }
+            }
         }
     }
 
