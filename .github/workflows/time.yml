@@ -1,8 +1,8 @@
 name: Time
 
 # Started by hand: examples/time.rs on an x86_64 runner, over the originals of kento's bench and three of them made
-# progressive, as Stage 6 of docs/plans/decoder.md timed them on aarch64. A shared runner's times move from run to
-# run, but each file's two decoders are timed in turn in one process, so the ratio the speed target is about holds
+# progressive, as Stage 6 of docs/plans/archive/decoder.md timed them on aarch64. A shared runner's times move from run
+# to run, but each file's two decoders are timed in turn in one process, so the ratio the speed target is about holds
 # better than either time. The whole set is timed twice, so the run shows how far its own ratios move. It builds for
 # x86-64-v2 unless told otherwise, the level the README asks x86_64 callers to build for.
 

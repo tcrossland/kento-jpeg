@@ -1,7 +1,8 @@
 # Brief: a JPEG decoder for kento
 
 2026-12-21. Status: accepted, with the plan's eight decisions settled the same day. The plan is
-[plans/decoder.md](plans/decoder.md), and what was built is described in [architecture.md](architecture.md).
+[plans/archive/decoder.md](plans/archive/decoder.md), and what was built is described in
+[architecture.md](architecture.md).
 
 ## What it is
 

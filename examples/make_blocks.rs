@@ -19,7 +19,7 @@ fn main() {
     // a grey picture of one block
     let one = |table: &[u16; 64], values: &[(usize, usize, i32)]| grey(1, table, &[block(values)]);
 
-    // each bound of decision 9 in docs/plans/decoder.md: a block that just meets it, and one just past
+    // each bound of decision 9 in docs/plans/archive/decoder.md: a block that just meets it, and one just past
     write(
         "corpus/block-half-minus-16383.jpg",
         one(&ONES, &[(0, 0, -3791), (1, 0, 86), (2, 0, 215)]),

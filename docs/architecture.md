@@ -6,7 +6,7 @@ refuses, and why it exists, is in the [brief](brief.md). The rules every change 
 [`CLAUDE.md`](../CLAUDE.md).
 
 Last updated 2026-12-21. The order it was built in, with the measurements behind its choices, is in the
-[plan](plans/decoder.md).
+[plan](plans/archive/decoder.md).
 
 ## From file to pixels
 

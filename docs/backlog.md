@@ -11,7 +11,7 @@ outcome to CHANGELOG.md (Unreleased), then delete the line here. Now names the
 active plan's file, and reads "(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
-- [ ] The decoder — plan: docs/plans/decoder.md — feat — value: H, effort: H — why now: the crate is nothing without it
+(none — no active plan)
 
 ## Next
 

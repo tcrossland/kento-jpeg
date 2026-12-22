@@ -33,7 +33,7 @@ pub fn out_of_range(refusal: &Error) -> bool {
 }
 
 /// Whether zune-jpeg can check a file kento-jpeg has decoded. It can't where luma is four blocks tall in a unit:
-/// zune-jpeg 0.5.17 refuses such a file or gives other pixels than `djpeg` (`docs/plans/decoder.md`, Stage 3).
+/// zune-jpeg 0.5.17 refuses such a file or gives other pixels than `djpeg` (`docs/plans/archive/decoder.md`, Stage 3).
 pub fn checkable(file: &[u8]) -> bool {
     let mut at = 2;
     // the file decoded, so a frame header comes before its first scan, every length is right, and no marker without

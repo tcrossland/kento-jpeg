@@ -1,9 +1,9 @@
 # Plan: the decoder
 
-2026-12-21. The brief is [../brief.md](../brief.md): what the crate is, the reference pixels, what is read and
+2026-12-21. The brief is [../../brief.md](../../brief.md): what the crate is, the reference pixels, what is read and
 refused, and the requirements. This plan is how it gets built.
 
-**Current stage:** none left. The last item, Stage 5's long fuzz run, finished on 2026-12-22; 0.1.0 had been released
+**Status:** done (2026-12-22). The last item, Stage 5's long fuzz run, finished on 2026-12-22; 0.1.0 had been released
 without it by the user's decision. kento's main has depended on 0.1.0 since 2026-12-21, and remaking comic-spec's traces
 is left to that repository (Deviations).
 
@@ -557,6 +557,9 @@ sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06
 
 ## Deviations
 
+- **The plan closed, checks run.** On the commit that archives this plan: `cargo build --release`, `cargo test --locked`
+  (86 passed), `cargo clippy --locked --all-targets -- -D warnings` and `cargo fmt --check`, and the last three in
+  `fuzz/` (5 passed), all clean.
 - **The long run stopped on a DC table no scan uses.** On 2026-12-22, on `cfb624f`, `agree` made a file with a second
   set of Huffman tables after its scan, whose DC table has the symbol 64. zune-jpeg refuses such a table wherever it is;
   kento-jpeg refuses it only when a scan uses it, and so does `djpeg`, which gives the same pixels for the file with
