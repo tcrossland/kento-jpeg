@@ -8,13 +8,32 @@ It reads baseline, extended sequential and progressive files: grey, YCbCr, RGB, 
 4:4:4, 4:2:2, 4:2:0 or 4:4:0. CMYK and YCCK, which libjpeg-turbo doesn't convert to RGB, follow zune-jpeg
 0.5.17's arithmetic.
 
-It is stricter than libjpeg-turbo. A file that breaks the format's rules is refused, where libjpeg-turbo warns or
-says nothing and decodes it, and no pixels are recovered from a damaged file.
+On an Apple M2 it takes 0.84 to 1.11 times as long as zune-jpeg 0.5.17 with its vector code off, the like-for-like
+comparison, and 0.67 to 0.96 times in Wasm. On two GitHub runners' x86_64 CPUs, built for `x86-64-v2`, it takes 0.81
+to 1.16 times as long, and on three at Rust's default `x86-64` up to 1.24 times (see [On x86_64](#on-x86_64)). With
+zune-jpeg's vector code on, see [When to use something else](#when-to-use-something-else). `cargo run --release
+--example time -- <file.jpg>...` times the two on any files.
 
-On an Apple M2 it takes 0.84 to 1.11 times as long as zune-jpeg 0.5.17 with its vector code off, and 0.67 to
-0.96 times in Wasm. On two GitHub runners' x86_64 CPUs, built for `x86-64-v2`, it takes 0.81 to 1.16 times as long,
-and on three at Rust's default `x86-64` up to 1.24 times (see [On x86_64](#on-x86_64)). `cargo run --release --example
-time -- <file.jpg>...` times the two on any files.
+## Why
+
+The JPEG standard bounds a decoder's rounding and doesn't fix it, and it leaves chroma upsampling to the decoder. So
+one file can decode to different pixels in two decoders, or in two releases of one: two patch releases of zune-jpeg
+differ on 4–46% of pixels where chroma is stored at half resolution (18 files, measured 2026-12-21).
+
+kento-jpeg is for programs whose output must not move: a hash of decoded pixels, a test against a stored picture, a
+build that must give the same bytes on a laptop, on a server and in Wasm.
+
+- **One answer for a file.** The pixels are libjpeg-turbo 3.2.2's, which is what most software gives. They are fixed
+  as committed hashes, and the crate has no dependencies, so no release of anything else can move them.
+- **The same on every platform.** Integers only, no threads, no code path chosen at run time. CI decodes 116 files to
+  the same hashes on macOS aarch64, Linux aarch64, Linux x86_64 and in Wasm.
+- **A refusal, never a guess.** A file that breaks the format's rules is refused, with the reason and the byte, where
+  libjpeg-turbo warns or says nothing and decodes it. So is a block outside the range in which libjpeg-turbo's own
+  scalar and vector code agree. No pixels are recovered from a damaged file.
+- **Small enough to read.** About 2,600 lines, with `unsafe` forbidden.
+- **Written for untrusted files.** The size is checked against the caller's limits before anything is allocated, and
+  the work a file can ask for is bounded. 72 CPU-hours of fuzzing found no panic and no pixel that differs from a
+  second decoder's.
 
 ## Use
 
@@ -78,6 +97,16 @@ rustflags = ["-C", "target-feature=+simd128"]
 ```
 
 An engine without SIMD refuses to compile a module built so, even if it never decodes a JPEG.
+
+## When to use something else
+
+- **To open whatever people send**, damaged files included: libjpeg-turbo, or zune-jpeg in Rust. kento-jpeg refuses
+  files they decode.
+- **For speed first:** a decoder with hand-written vector code. On an Apple M2, zune-jpeg as shipped decodes three
+  sequential files in about three quarters of kento-jpeg's time; a progressive one takes it a sixth longer.
+- **For 12-bit, lossless or arithmetic-coded files, or chroma at 4:1:1:** libjpeg-turbo reads them, and kento-jpeg
+  refuses them.
+- **For scaled decoding, output other than 8-bit RGB, or reading a file a piece at a time:** none is here.
 
 ## More
 

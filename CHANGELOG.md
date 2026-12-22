@@ -10,6 +10,8 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
   10–31% off the time of the 20 files measured on two of GitHub's runners.
 - The README's "In Wasm": build with `simd128` where the engine supports it, which took 14–33% off the time of the four
   files measured.
+- The README's "Why" and "When to use something else": what the crate is for, and where another decoder serves
+  better.
 
 ### Changed
 
