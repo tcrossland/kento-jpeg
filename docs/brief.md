@@ -1,6 +1,7 @@
 # Brief: a JPEG decoder for kento
 
-2026-12-21. Status: accepted, with the plan's eight decisions settled the same day. The plan is
+2026-12-21. Status: done on 2026-12-22, when the last item under "Done when" was met. It was accepted on 2026-12-21,
+with the plan's eight decisions settled the same day. The plan is
 [plans/archive/decoder.md](plans/archive/decoder.md), and what was built is described in
 [architecture.md](architecture.md).
 
@@ -15,19 +16,20 @@ aarch64, Linux aarch64 and x86_64, and Wasm.
 
 ## Why
 
-kento writes every pixel operation itself except decoding, and JPEG decoding is where that exception costs most.
+kento writes every pixel operation itself except decoding, and JPEG decoding was where that exception cost most.
+Until it took kento-jpeg up on 2026-12-21, kento decoded JPEG with zune-jpeg:
 
-- **Someone else's release can move kento's output.** kento pins its decoder, zune-jpeg, to one exact version,
-  since a decoder's rounding decides pixels and, along the edge between two close inks, which ink wins. Two
-  patch releases of zune-jpeg differ on 4–46% of pixels where chroma is stored at half resolution (measured
-  2026-12-21 on 18 files). Every move of the pin changes every trace of a JPEG.
-- **The exact pin reaches kento's users.** A project that needs a newer release of the same decoder can't add
+- **Someone else's release could move kento's output.** kento pinned zune-jpeg to one exact version, since a
+  decoder's rounding decides pixels and, along the edge between two close inks, which ink wins. Two patch releases
+  of zune-jpeg differ on 4–46% of pixels where chroma is stored at half resolution (measured 2026-12-21 on 18
+  files). Every move of the pin changed every trace of a JPEG.
+- **The exact pin reached kento's users.** A project that needed a newer release of the same decoder couldn't add
   kento as a library.
-- **The decoder is the largest body of code kento doesn't control.** The current release of it is about 25,900
-  lines, with vector paths chosen at run time by CPU feature, which CI covers only as far as its runners' CPUs go.
-  kento needs perhaps a twentieth of that.
-- **Scalar costs little.** With the current decoder's vector code off, decoding took 3–15% longer on Apple silicon
-  (x86_64 not measured), and the Wasm build has no vector path in the decoder today.
+- **The decoder was the largest body of code kento didn't control.** The release it pinned is about 25,900 lines,
+  with vector paths chosen at run time by CPU feature, which CI covers only as far as its runners' CPUs go. kento
+  needed perhaps a twentieth of that.
+- **Scalar costs little.** With zune-jpeg's vector code off, decoding took 3–15% longer on Apple silicon (x86_64
+  not measured), and kento's Wasm build had no vector path in the decoder.
 
 ## The reference
 
@@ -40,9 +42,9 @@ elsewhere, and there is a second implementation to test against that isn't this 
   library linked into the tests. A newer libjpeg-turbo doesn't move it.
 - zune-jpeg 0.5.17 gave libjpeg-turbo 3.2.2's pixels on all 18 files measured on 2026-12-21. It serves as a second
   oracle, in tests and under the fuzzer, as a dev-dependency only.
-- **CMYK has no libjpeg-turbo reference**, since libjpeg-turbo gives CMYK and stops there. kento reads Adobe CMYK
-  and YCCK files today, so the decoder does too, with zune-jpeg 0.5.17's arithmetic: the three colour channels
-  converted and inverted, then each multiplied by K and divided by 255, rounded.
+- **CMYK has no libjpeg-turbo reference**, since libjpeg-turbo gives CMYK and stops there. kento read Adobe CMYK
+  and YCCK files before, so the decoder reads them too, with zune-jpeg 0.5.17's arithmetic: the three colour
+  channels converted and inverted, then each multiplied by K and divided by 255, rounded.
 
 ## What it reads
 
@@ -57,7 +59,7 @@ elsewhere, and there is a second implementation to test against that isn't this 
 | Interleaved and non-interleaved scans | A file cut short, or with bytes after its end-of-image marker |
 | Blocks whose samples stay in range | A block whose samples leave the range libjpeg-turbo's decoders agree in |
 
-Pixels are given as stored: no colour profile and no EXIF orientation is applied, as kento does now.
+Pixels are given as stored: no colour profile and no EXIF orientation is applied, as kento did before.
 
 A progressive file whose scans leave a coefficient unfinished is refused. libjpeg-turbo smooths such a file's
 blocks from their neighbours; matching that would add a second reconstruction path for files that are, in
@@ -103,8 +105,8 @@ that ends before every channel has its scan. So is a coefficient past 16 bits.
 - Memory is a stated function of the header. A baseline file with all its channels in one scan is decoded a row
   of blocks at a time. A progressive file must hold its coefficients, two bytes a sample: 900 MB for 150
   megapixels at 4:4:4, beside the 450 MB of output. A sequential file that spreads its channels over several
-  scans holds its samples, a byte each. The caller's one pixel limit covers every kind: kento takes as much for
-  a progressive file today.
+  scans holds its samples, a byte each. The caller's one pixel limit covers every kind: kento took as much for
+  a progressive file before.
 - Every refusal says what was wrong in plain words, and where in the file.
 
 **Performant.**
@@ -116,14 +118,14 @@ that ends before every channel has its scan. So is a coefficient past 16 bits.
   on 2026-12-22, up to 1.24. Decoding is 3–16% of a kento trace, as the plan measured, which says how much the target
   matters.
 - The means are the scalar ones: a 64-bit bit buffer refilled in bulk, table-driven Huffman decoding that takes
-  most symbols in one lookup, the IDCT's exact shortcuts for blocks and columns with no AC coefficients, and
+  most symbols in one lookup, an IDCT that transforms only the corner of a block that holds coefficients, and
   upsampling and colour conversion a row at a time into the output.
 - A shortcut is allowed only where it is exact. Speed never buys a different pixel.
 
 ## Out of scope
 
 Encoding. Hand-written vector code. Scaled decoding. Output other than 8-bit RGB. Recovering pixels from a damaged
-file. Reading a file a piece at a time. PNG, which stays with the decoder kento uses now.
+file. Reading a file a piece at a time. PNG, which kento goes on reading with the decoder it had.
 
 ## Licence
 
@@ -140,11 +142,10 @@ licences, the IJG licence and a 3-clause BSD licence, are permissive (read from 
 ## What it costs
 
 - A parser of untrusted files to write, limit and fuzz. Progressive scans are the hard part.
-- Rare files kento reads today would be refused: 4:1:1 chroma, arithmetic coding, progressive files left
-  unfinished.
-- Every kento trace of a JPEG changes once, when kento takes the decoder up, since kento's pinned decoder doesn't
-  give the reference pixels. kento's stage hashes and expected traces are made again then, and its callers'
-  committed traces with them.
+- Rare files kento read before are refused: 4:1:1 chroma, arithmetic coding, progressive files left unfinished.
+- Every kento trace of a JPEG changed once, when kento took the decoder up, since the decoder kento had pinned
+  didn't give the reference pixels. kento's stage hashes and expected traces were made again then; a caller's
+  committed traces are made again when it moves to a kento release that has the decoder.
 - The code itself. The estimate was 1,500 to 2,500 lines with tests apart, and `src/` came to about 2,600.
 
 ## Done when

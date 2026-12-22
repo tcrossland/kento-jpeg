@@ -16,8 +16,9 @@ on:
         description: Decodes of each file by each decoder, of which the shortest counts
         default: "9"
       rustflags:
-        # the level the README tells x86_64 callers to build for; empty for Rust's default, SSE2 alone
-        description: RUSTFLAGS for the build; empty for Rust's default x86-64
+        # the level the README tells x86_64 callers to build for. A run started with this left empty built for it
+        # too (run 51091636191), so name Rust's default level, SSE2 alone, to get it
+        description: RUSTFLAGS for the build; "-C target-cpu=x86-64" for Rust's default level
         default: "-C target-cpu=x86-64-v2"
 
 permissions:

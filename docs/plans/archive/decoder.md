@@ -555,6 +555,79 @@ no faster than `x86-64-v2`, its ratios 0.78 to 1.10. A fourth run at `x86-64` la
 to 1.32 on the sequential files, so the shortfall isn't one CPU's. The two passes of a run agree within 0.02 but on the
 sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06 to 1.07.
 
+**Timed again, 2026-12-22**, on `f25f4eb`, after the three speed changes that followed 0.1.0 (Deviations), for the
+README's figures. `examples/time.rs` as above, every set timed twice, the pixels equal throughout. Milliseconds are the
+better of the two passes.
+
+Native, on the Apple M2, best of nine:
+
+| File | Megapixels | kento-jpeg | zune-jpeg | Ratio, two passes |
+| --- | --- | --- | --- | --- |
+| dance-class | 14.8 | 73.8 | 76.0 | 0.97 / 0.97 |
+| glittering-sea | 55.6 | 266.0 | 281.0 | 0.94 / 0.94 |
+| great-wave | 10.0 | 39.7 | 41.9 | 0.94 / 0.94 |
+| madame-x | 9.3 | 32.6 | 32.6 | 0.99 / 1.00 |
+| wheat-field | 12.7 | 87.7 | 86.4 | 1.01 / 1.01 |
+| grande-jatte-study | 2.6 | 19.1 | 19.0 | 1.00 / 1.00 |
+| harvesters | 10.7 | 39.8 | 37.3 | 1.06 / 1.06 |
+| mada-primavesi | 11.1 | 45.9 | 44.0 | 1.04 / 1.04 |
+| mona-lisa | 5.4 | 25.5 | 24.9 | 1.02 / 1.02 |
+| red-fuji | 10.3 | 39.2 | 37.8 | 1.03 / 1.03 |
+| rhinoceros | 11.6 | 42.2 | 40.3 | 1.08 / 1.04 |
+| takiyasha | 7.7 | 29.0 | 27.0 | 1.07 / 1.07 |
+| young-woman | 13.3 | 44.7 | 42.4 | 1.05 / 1.05 |
+| sailing-boats-evening | 125.8 | 377.3 | 341.2 | 1.10 / 1.10 |
+| sailing-boats-mist | 127.2 | 395.8 | 358.8 | 1.11 / 1.10 |
+| sailing-boats-night | 125.3 | 418.5 | 383.1 | 1.09 / 1.09 |
+| sudden-shower, progressive | 2.5 | 63.0 | 74.6 | 0.84 / 0.84 |
+| great-wave, made progressive | 10.0 | 94.2 | 107.2 | 0.87 / 0.87 |
+| mona-lisa, made progressive | 5.4 | 67.9 | 79.6 | 0.86 / 0.85 |
+| glittering-sea, made progressive | 55.6 | 634.3 | 743.7 | 0.85 / 0.85 |
+
+Wasm, `wasm32-wasip2` under Wasmtime 51.0.2, best of seven:
+
+| File | Default: kento-jpeg / zune-jpeg, ms | Ratio, two passes | `simd128`: kento-jpeg / zune-jpeg, ms | Ratio, two passes |
+| --- | --- | --- | --- | --- |
+| great-wave | 88.9 / 100.5 | 0.87 / 0.88 | 60.4 / 64.5 | 0.93 / 0.92 |
+| harvesters | 96.3 / 107.2 | 0.89 / 0.89 | 55.8 / 61.2 | 0.90 / 0.91 |
+| madame-x | 74.0 / 84.6 | 0.87 / 0.87 | 49.4 / 51.1 | 0.96 / 0.96 |
+| mona-lisa | 56.3 / 65.2 | 0.86 / 0.86 | 35.4 / 41.2 | 0.86 / 0.86 |
+| young-woman | 113.4 / 127.7 | 0.88 / 0.88 | 63.3 / 69.9 | 0.89 / 0.90 |
+| great-wave, made progressive | 176.7 / 260.9 | 0.67 / 0.67 | 145.6 / 202.7 | 0.72 / 0.71 |
+
+x86_64, by the Time workflow on GitHub's `ubuntu-26.04` runners, best of nine. The ratio of each pass, built for
+`x86-64-v2` (runs 51091627474 and 51091636191) and for Rust's default `x86-64` (runs 51092871754, 51092863400 and
+51092854307):
+
+| File | EPYC 9V74, `x86-64-v2` | EPYC 9V74, `x86-64` | Xeon 8573C, `x86-64-v2` | Xeon 8573C, `x86-64` | Xeon 6975P-C, `x86-64` |
+| --- | --- | --- | --- | --- | --- |
+| dance-class | 1.02 / 1.02 | 1.11 / 1.12 | 1.13 / 1.12 | 1.22 / 1.22 | 1.21 / 1.21 |
+| glittering-sea | 1.02 / 1.01 | 1.11 / 1.12 | 1.12 / 1.11 | 1.22 / 1.21 | 1.21 / 1.22 |
+| great-wave | 1.01 / 1.00 | 1.12 / 1.12 | 1.08 / 1.09 | 1.20 / 1.18 | 1.18 / 1.17 |
+| madame-x | 1.07 / 1.06 | 1.16 / 1.16 | 1.13 / 1.12 | 1.22 / 1.22 | 1.20 / 1.20 |
+| wheat-field | 0.88 / 0.89 | 0.99 / 1.00 | 0.98 / 0.98 | 1.09 / 1.09 | 1.09 / 1.08 |
+| grande-jatte-study | 0.98 / 0.99 | 1.09 / 1.09 | 1.05 / 1.04 | 1.13 / 1.13 | 1.12 / 1.12 |
+| harvesters | 1.04 / 1.03 | 1.17 / 1.17 | 1.11 / 1.11 | 1.23 / 1.22 | 1.20 / 1.20 |
+| mada-primavesi | 1.03 / 1.03 | 1.16 / 1.16 | 1.10 / 1.09 | 1.20 / 1.20 | 1.18 / 1.18 |
+| mona-lisa | 1.02 / 1.01 | 1.13 / 1.13 | 1.07 / 1.07 | 1.20 / 1.18 | 1.15 / 1.16 |
+| red-fuji | 1.01 / 1.01 | 1.14 / 1.14 | 1.09 / 1.08 | 1.20 / 1.19 | 1.17 / 1.18 |
+| rhinoceros | 0.84 / 0.84 | 0.99 / 0.98 | 0.97 / 0.97 | 1.09 / 1.09 | 1.09 / 1.08 |
+| takiyasha | 1.05 / 1.05 | 1.16 / 1.17 | 1.15 / 1.14 | 1.21 / 1.23 | 1.21 / 1.20 |
+| young-woman | 0.82 / 0.83 | 0.98 / 0.99 | 0.95 / 0.95 | 1.07 / 1.07 | 1.07 / 1.07 |
+| sailing-boats-evening | 1.03 / 1.04 | 1.16 / 1.16 | 1.15 / 1.15 | 1.24 / 1.24 | 1.21 / 1.21 |
+| sailing-boats-mist | 1.04 / 1.04 | 1.15 / 1.16 | 1.15 / 1.15 | 1.24 / 1.24 | 1.20 / 1.20 |
+| sailing-boats-night | 1.04 / 1.04 | 1.17 / 1.17 | 1.15 / 1.16 | 1.24 / 1.24 | 1.21 / 1.21 |
+| sudden-shower, progressive | 0.83 / 0.83 | 0.91 / 0.93 | 0.82 / 0.82 | 0.90 / 0.90 | 0.89 / 0.88 |
+| great-wave, made progressive | 0.91 / 0.92 | 0.98 / 0.99 | 0.88 / 0.88 | 0.98 / 0.98 | 0.96 / 0.96 |
+| mona-lisa, made progressive | 0.83 / 0.82 | 0.92 / 0.92 | 0.81 / 0.81 | 0.90 / 0.90 | 0.89 / 0.89 |
+| glittering-sea, made progressive | 0.89 / 0.88 | 0.95 / 0.95 | 0.86 / 0.86 | 0.94 / 0.95 | 0.94 / 0.93 |
+
+On the M2 every file is inside the target of 1.2, at 0.84 to 1.11, and in Wasm every file is under 1, at 0.67 to
+0.96. At `x86-64-v2` the ratios are 0.82 to 1.07 on the EPYC 9V74 and 0.81 to 1.16 on the Xeon 8573C. At `x86-64`
+they are 0.91 to 1.17 and 0.90 to 1.24 on those two and 0.88 to 1.22 on the Xeon 6975P-C, where 0, 8 and 5 of the 20
+files miss the target. No run landed on an EPYC 7763, the CPU of the figures above, so those are not timed again. The
+M2 was not idle: two of macOS's storage processes held more than a core between them. Its two passes agree within 0.04.
+
 ## Deviations
 
 - **The end of the long run, and the plan closed, review.** Standard, on `9f06f72..6fa1306`. `/code-review` (medium)

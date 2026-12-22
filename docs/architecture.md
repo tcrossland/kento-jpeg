@@ -187,20 +187,20 @@ the reference pixels are its output:
   time; the arithmetic is in integers, so the result is the same however it is compiled. `scan` multiplies each
   coefficient by its quantisation step as it decodes it and notes the last row and column it filled, and `idct`
   transforms only that corner of the block, in one of six sizes from 1 × 1 to 8 × 8: the rest is 0, and a sum
-  or product of 0 adds nothing. A block is refused, as damaged, if any of three values computed exactly leaves its range: a
-  dequantised coefficient or a first-pass result past ±16,383, or a sample before the level shift outside −512
-  to 511. Past the last, libjpeg-turbo has no one answer: `jpeg_idct_islow` in its `src/jidctint.c` looks the
-  sample up through `RANGE_MASK`, 1023, in the table `prepare_range_limit_table` in `src/jdmaster.c` builds,
-  which clamps inside that range and wraps outside it, and its vector IDCTs saturate. The first two keep the
-  vector IDCTs exact: they hold both values in 16 bits and add two at a time, so 16,383 is the most that adds
-  without loss, and with it every intermediate fits 32 bits (1.70 × 10⁹ at most). Measured on aarch64 on
-  2026-12-21: a model of the C arithmetic matched `djpeg` with `JSIMD_FORCENONE=1` on every file tried, and
-  every block the two paths differed on was outside these bounds. The SSE2 and NEON IDCTs were read; the AVX2,
-  MMX, MMI, AltiVec and RVV ones were not. Files `cjpeg` made from adversarial pictures at every quality
-  reached 1,649, 10,280 and, with 8-bit tables, 460; at quality 1 with 16-bit tables, −527 and 513. The bound on
-  a coefficient never decides alone, since one near it takes the first pass past its own: it is there to keep
-  the sums in 32 bits. A block wholly off the picture's edge, which only pads out a unit, is read and not
-  transformed, so its range isn't checked; `decompress_onepass` in libjpeg-turbo's `src/jdcoefct.c` skips it too.
+  or product of 0 adds nothing. A block is refused, as damaged, if any of three values computed exactly leaves its
+  range: a dequantised coefficient or a first-pass result past ±16,383, or a sample before the level shift outside
+  −512 to 511. Past the last, libjpeg-turbo has no one answer: `jpeg_idct_islow` in its `src/jidctint.c` looks the
+  sample up through `RANGE_MASK`, 1023, in the table `prepare_range_limit_table` in `src/jdmaster.c` builds, which
+  clamps inside that range and wraps outside it, and its vector IDCTs saturate. The first two keep the vector IDCTs
+  exact: they hold both values in 16 bits and add two at a time, so 16,383 is the most that adds without loss, and
+  with it every intermediate fits 32 bits (1.70 × 10⁹ at most). Measured on aarch64 on 2026-12-21: a model of the C
+  arithmetic matched `djpeg` with `JSIMD_FORCENONE=1` on every file tried, and every block the two paths differed on
+  was outside these bounds. The SSE2 and NEON IDCTs were read; the AVX2, MMX, MMI, AltiVec and RVV ones were not.
+  Files `cjpeg` made from adversarial pictures at every quality reached 1,649, 10,280 and, with 8-bit tables, 460; at
+  quality 1 with 16-bit tables, −527 and 513. The bound on a coefficient never decides alone, since one near it takes
+  the first pass past its own: it is there to keep the sums in 32 bits. A block wholly off the picture's edge, which
+  only pads out a unit, is read and not transformed, so its range isn't checked; `decompress_onepass` in
+  libjpeg-turbo's `src/jdcoefct.c` skips it too.
   Each value is checked where it is made, with no loop of its own: a coefficient where it is dequantised, by `scan` as
   it decodes a sequential block, or for a finished progressive one by `idct::stored` as it copies the corner for the
   transform, and a first-pass result or a sample as the pass writes it. In plain Wasm, which has no vector code,
@@ -245,7 +245,7 @@ coefficients is the same idea, a column at a time.
 ## Tests and CI
 
 - **The corpus** (`tests/corpus/`): a file for each thing read, with the hash of `djpeg` 3.2.2's output for each
-  in `expected.sha256`. Every file of a kind decoded so far must decode to its hash. `expect.sh` hashes each file
+  in `expected.sha256`. Every file must decode to its hash. `expect.sh` hashes each file
   with `djpeg`'s vector code and without it, and fails if they differ.
 - **Chosen blocks:** `tests/support/writer.rs` writes a file from its coefficients. `examples/make_blocks.rs`
   makes with it the corpus's and the refusals' files at each bound of the IDCT, and `tests/decode.rs` files that
@@ -264,5 +264,6 @@ coefficients is the same idea, a column at a time.
   that settles nothing, with an unknown colour transform or none; and a DC table with a symbol past 15 that no scan
   uses. `fuzz/`'s own test runs 3,000 made files without a fuzzer.
 - **CI:** build, test, clippy and fmt on macOS aarch64, Linux aarch64, Linux x86_64 and `wasm32-wasip2` under
-  Wasmtime, with overflow checks on; the Wasm tests run with `simd128` off and on. A job runs each fuzz target for an
-  hour twice a week.
+  Wasmtime, with overflow checks on; the Wasm tests run with `simd128` off and on. macOS runs on pushes to `main` and
+  on runs started by hand, not on pull requests. A second workflow runs each fuzz target for an hour twice a week. A
+  third, started by hand, times `examples/time.rs` against zune-jpeg on an x86_64 runner; it checks nothing.
