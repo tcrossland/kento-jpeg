@@ -61,6 +61,10 @@ pub fn checkable(file: &[u8]) -> bool {
 /// `djpeg` passes over one that doesn't settle the colours: after the first scan, in a grey file, in one of three
 /// channels with a JFIF segment, or too short. So does kento-jpeg, which refuses a file whose colours need a transform
 /// it doesn't know. This would not see it accept one: its own tests hold that refusal too.
+///
+/// zune-jpeg also refuses a DC Huffman table with a symbol past 15 (16 in one after the frame header), wherever it is.
+/// `djpeg` refuses one only when a scan uses it, and so does kento-jpeg. zune-jpeg gives the same refusal for a table
+/// with more codes than its lengths have room for, which kento-jpeg refuses wherever it is. Its own tests hold both.
 pub fn agree(file: &[u8], pixels: &[u8]) {
     if !checkable(file) {
         return;
@@ -79,6 +83,7 @@ pub fn agree(file: &[u8], pixels: &[u8]) {
             return;
         }
         Err(DecodeErrors::FormatStatic("Too short of a length for App14 segment")) => return,
+        Err(DecodeErrors::HuffmanDecode(why)) if why == "Bad Huffman Table" => return,
         Err(refusal) => panic!("zune-jpeg refuses a file kento-jpeg decodes: {refusal}"),
     };
     assert_eq!(theirs.len(), pixels.len(), "the sizes differ");
@@ -179,6 +184,23 @@ mod tests {
                     assert!(ours == plain, "{name}");
                     agree(&with, &ours);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn a_table_no_scan_uses_may_have_any_symbol() {
+        let corpus = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/corpus/");
+        // the fourth DC table, with one code, of one bit, for the symbol 64
+        let table = b"\xFF\xC4\x00\x14\x03\x01\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\x40".as_slice();
+        for name in ["420.jpg", "420-progressive.jpg", "grey.jpg"] {
+            let file = fs::read(corpus.to_owned() + name).unwrap();
+            let plain = pixels(&file).unwrap();
+            for at in [2, file.len() - 2] {
+                let with = [&file[..at], table, &file[at..]].concat();
+                let ours = pixels(&with).unwrap();
+                assert!(ours == plain, "{name}");
+                agree(&with, &ours);
             }
         }
     }

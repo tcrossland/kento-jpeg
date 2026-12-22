@@ -550,6 +550,14 @@ sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06
 
 ## Deviations
 
+- **The long run stopped on a DC table no scan uses.** On 2026-12-22, on `cfb624f`, `agree` made a file with a second
+  set of Huffman tables after its scan, whose DC table has the symbol 64. zune-jpeg refuses such a table wherever it is;
+  kento-jpeg refuses it only when a scan uses it, and so does `djpeg`, which gives the same pixels for the file with
+  that symbol mended or the tables cut off. A DC table with that symbol, before the scans or after them, changes no
+  pixel `djpeg` gives for a 4:2:0, a progressive and a grey file. `agree` now leaves out that refusal. No decoder
+  change. CPU-hours when it stopped: `open_decode` 15.6, `agree` 10.2, `agree_made` 12.9. Checked on `9f06f72` plus
+  this change: `cargo build --release`, `cargo test --locked` (86 passed), `cargo clippy --all-targets -- -D warnings`
+  and `cargo fmt --check`, and the last three in `fuzz/` (5 passed), all clean; the file that stopped the run passes.
 - **Two items settled without being done as written.** The user agreed both on 2026-12-22. Stage 0 asked for decoding's
   share of a kento trace on x86_64, as a guide to Stage 6. Stage 6 is finished, with decoding itself timed on x86_64 and
   the result accepted, so the share would decide nothing. Stage 7 asked for comic-spec's traces to be remade. That waits

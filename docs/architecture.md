@@ -258,10 +258,11 @@ coefficients is the same idea, a column at a time.
 - **Fuzzing** (`fuzz/`): `open_decode`, any bytes decoded or refused with no panic; `agree`, any
   bytes that kento-jpeg decodes, zune-jpeg in its strict mode accepts and decodes alike; and `agree_made`, the bytes
   made into a valid file by `fuzz/src/made.rs`, which must decode, as zune-jpeg decodes it and as the same
-  coefficients stored in the plainest way do. A block refused as out of range is no disagreement. Two kinds of file are
-  left out, since zune-jpeg 0.5.17 is wrong there and `djpeg` is not: luma four blocks tall in a unit, and a scan of
-  several channels' later DC bits that names a DC table never defined, which such a scan doesn't use. `fuzz/`'s own test
-  runs 3,000 made files without a fuzzer.
+  coefficients stored in the plainest way do. A block refused as out of range is no disagreement. Four kinds of file
+  are left out, since zune-jpeg 0.5.17 is wrong there and `djpeg` is not: luma four blocks tall in a unit; a scan of
+  several channels' later DC bits that names a DC table never defined, which such a scan doesn't use; an Adobe segment
+  that settles nothing, with an unknown colour transform or none; and a DC table with a symbol past 15 that no scan
+  uses. `fuzz/`'s own test runs 3,000 made files without a fuzzer.
 - **CI:** build, test, clippy and fmt on macOS aarch64, Linux aarch64, Linux x86_64 and `wasm32-wasip2` under
   Wasmtime, with overflow checks on; the Wasm tests run with `simd128` off and on. A job runs each fuzz target for an
   hour twice a week.
