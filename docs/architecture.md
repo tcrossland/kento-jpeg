@@ -245,8 +245,9 @@ coefficients is the same idea, a column at a time.
 ## Tests and CI
 
 - **The corpus** (`tests/corpus/`): a file for each thing read, with the hash of `djpeg` 3.2.2's output for each
-  in `expected.sha256`. Every file must decode to its hash. `expect.sh` hashes each file
-  with `djpeg`'s vector code and without it, and fails if they differ.
+  in `expected.sha256`, or, for the three CMYK and YCCK files, of zune-jpeg 0.5.17's pixels in
+  `expected-four.sha256`. Every file must decode to its hash. `expect.sh` hashes each file with `djpeg`'s vector
+  code and without it, and fails if they differ.
 - **Chosen blocks:** `tests/support/writer.rs` writes a file from its coefficients. `examples/make_blocks.rs`
   makes with it the corpus's and the refusals' files at each bound of the IDCT, and `tests/decode.rs` files that
   break one rule each.
@@ -266,4 +267,5 @@ coefficients is the same idea, a column at a time.
 - **CI:** build, test, clippy and fmt on macOS aarch64, Linux aarch64, Linux x86_64 and `wasm32-wasip2` under
   Wasmtime, with overflow checks on; the Wasm tests run with `simd128` off and on. macOS runs on pushes to `main` and
   on runs started by hand, not on pull requests. A second workflow runs each fuzz target for an hour twice a week. A
-  third, started by hand, times `examples/time.rs` against zune-jpeg on an x86_64 runner; it checks nothing.
+  third, started by hand, times `examples/time.rs` against zune-jpeg on an x86_64 runner; it holds no time to a
+  target, and fails if the two decoders' pixels differ.
