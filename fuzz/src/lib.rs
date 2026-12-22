@@ -62,7 +62,7 @@ pub fn checkable(file: &[u8]) -> bool {
 /// channels with a JFIF segment, or too short. So does kento-jpeg, which refuses a file whose colours need a transform
 /// it doesn't know. This would not see it accept one: its own tests hold that refusal too.
 ///
-/// zune-jpeg also refuses a DC Huffman table with a symbol past 15 (16 in one after the frame header), wherever it is.
+/// zune-jpeg also refuses a DC Huffman table with a symbol past 15, wherever it is.
 /// `djpeg` refuses one only when a scan uses it, and so does kento-jpeg. zune-jpeg gives the same refusal for a table
 /// with more codes than its lengths have room for, which kento-jpeg refuses wherever it is. Its own tests hold both.
 pub fn agree(file: &[u8], pixels: &[u8]) {

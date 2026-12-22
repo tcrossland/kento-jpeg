@@ -557,6 +557,9 @@ sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06
 
 ## Deviations
 
+- **The end of the long run, and the plan closed, review.** Standard, on `9f06f72..6fa1306`. `/code-review` (medium)
+  found no important issue. The reviewer (Sonnet, at medium effort) found no Critical finding or Warning. Its two
+  Suggestions, a wrong aside in a comment and the date in `docs/architecture.md`, are taken, with no re-run.
 - **The plan closed, checks run.** On the commit that archives this plan: `cargo build --release`, `cargo test --locked`
   (86 passed), `cargo clippy --locked --all-targets -- -D warnings` and `cargo fmt --check`, and the last three in
   `fuzz/` (5 passed), all clean.

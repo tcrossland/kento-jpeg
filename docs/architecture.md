@@ -5,7 +5,7 @@ page describes how the code is laid out and how each step keeps its output the s
 refuses, and why it exists, is in the [brief](brief.md). The rules every change must keep are under Invariants in
 [`CLAUDE.md`](../CLAUDE.md).
 
-Last updated 2026-12-21. The order it was built in, with the measurements behind its choices, is in the
+Last updated 2026-12-22. The order it was built in, with the measurements behind its choices, is in the
 [plan](plans/archive/decoder.md).
 
 ## From file to pixels
