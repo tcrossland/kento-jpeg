@@ -551,6 +551,9 @@ sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06
 
 ## Deviations
 
+- **The new corpus files broke a fuzz crate test on main.** Three of the photographs are past the fuzz targets' limit of
+  2^20 pixels, which `the_corpus_agrees_but_where_the_oracle_cant_check` read the corpus with, so CI failed on
+  `59d6c15`. The fuzz crate's tests hadn't been run on that branch. The test now has limits of its own.
 - **Files from other encoders in the corpus, review.** Light, on `b456092..e7e5bca`, with no `/code-review` before it.
   The reviewer (Sonnet, at low effort) found nothing.
 - **Files from other encoders in the corpus.** Six more, two from Apple's ImageIO and four from FFmpeg's `mjpeg`, since

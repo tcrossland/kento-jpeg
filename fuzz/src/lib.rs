@@ -143,13 +143,18 @@ mod tests {
     #[test]
     fn the_corpus_agrees_but_where_the_oracle_cant_check() {
         let corpus = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/corpus");
+        // some of the corpus is past `LIMITS`, which keep the fuzzers fast
+        let any = Limits {
+            most_side: u32::MAX,
+            most_pixels: u64::MAX,
+        };
         let mut unchecked = Vec::new();
         for entry in fs::read_dir(corpus).unwrap() {
             let entry = entry.unwrap();
             let name = entry.file_name().into_string().unwrap();
             if name.ends_with(".jpg") {
                 let file = fs::read(entry.path()).unwrap();
-                agree(&file, &pixels(&file).unwrap());
+                agree(&file, &open(&file, any).unwrap().decode().unwrap());
                 if !checkable(&file) {
                     unchecked.push(name);
                 }
