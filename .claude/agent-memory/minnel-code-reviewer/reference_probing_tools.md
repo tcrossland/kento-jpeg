@@ -22,9 +22,7 @@ Checked 2026-12-21 on the maintainer's macOS machine.
 - A byte-insertion loop over every marker code into a corpus file, run through `djpeg` and compared to the base
   output, settles which markers the reference skips, warns on or refuses (2026-12-21). `djpeg` exit 0 with empty
   stderr means silent; a 1.5M-input mutation loop over `open` in a scratch crate runs in about a minute.
-- The shell is zsh: an unquoted `$args` holding several flags is not split, so a `cjpeg $args` loop fails every
-  time without saying so. Run loops with `bash script.sh`. `cjpeg -scans f.txt` makes split sequential files;
-  `-sample 2x2,2x2,2x2` is refused (12 blocks a unit, over ten).
+- `cjpeg -scans f.txt` makes split sequential files; `-sample 2x2,2x2,2x2` is refused (12 blocks a unit, over ten).
 - Stage 4 harness (2026-12-21): a python `-I` driver writing random valid `cjpeg -scans` scripts (chains of DC and
   AC bands with successive approximation, interleaved at random, AC only after the channel's DC) needs only
   `-sample` values the crate reads (4x1 and 1x1,1x1,2x2 are refused as other layouts) and about 25 s per 1,000
@@ -36,8 +34,8 @@ Checked 2026-12-21 on the maintainer's macOS machine.
   and artifacts into the tree), `cargo +nightly-2026-12-17 fuzz build <target>` (one target a call), then the job's
   own command with `-fork=4 -max_total_time=420`; `cargo fuzz run` defaults to debug assertions and overflow checks.
   Mutation check: a python `-I` loop that replaces one unique string in a copy of `src/`, runs
-  `cargo test --release --manifest-path fuzz/Cargo.toml --lib` (about 15 s), and restores it. `|` as a shell
-  delimiter breaks on `|=` and `||`; macOS `sed -i` needs `''`. `gh api repos/<o>/<r>/tags` checks an action's SHA.
+  `cargo test --release --manifest-path fuzz/Cargo.toml --lib` (about 15 s), and restores it.
+  `gh api repos/<o>/<r>/tags` checks an action's SHA.
 - Old-vs-new differential (2026-12-21): `git archive <base> | tar -x -C old`, rename `name` in old's Cargo.toml (a
   lockfile "package collision" otherwise), and depend on both with `package = ...`; compare pixels and the
   `{e:?}` text. Needs no `djpeg`, and also pins the error variants and offsets. `[profile.release]

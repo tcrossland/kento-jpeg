@@ -15,9 +15,12 @@ until you have checked each one and can say which command or evidence confirms i
       run made before committing, the commit that holds that tree), in the plan's Deviations
       or the PR description. While the files a command checks are unchanged, the reviewer
       cites that record rather than run the command again.
-- [ ] No new lint/format violations (`cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`).
+- [ ] No new lint/format violations (`cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`), nor in the
+      fuzz crate (`cargo clippy --locked --manifest-path fuzz/Cargo.toml --target-dir target --all-targets -- -D
+      warnings` and `cargo fmt --manifest-path fuzz/Cargo.toml --check`).
 - [ ] Project invariants in CLAUDE.md still hold.
-- [ ] Active plan in `docs/plans/` updated: current stage advanced, items ticked or deviations recorded.
+- [ ] Active plan in `docs/plans/` updated, if one is active: current stage advanced, items ticked or
+      deviations recorded.
 - [ ] Docs/comments updated if the public surface changed.
 
 If any item cannot be met, stop and say so rather than working around it.

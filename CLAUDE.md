@@ -46,7 +46,8 @@ the whole document into every turn).
 - Layout: `src/lib.rs` holds the limits and the two entry points, `src/error.rs` the errors, and a module does
   each step: `header`, `bits`, `huffman`, `scan`, `idct`, `upsample`, `colour`, with
   `decode` to run them in order. `tests/corpus/` holds the files that must decode, with their expected hashes and
-  a README giving each file's source and the command that made it; `tests/refused/` the files that must be refused. `examples/` holds the timing programs, and `fuzz/` is a
+  a README giving each file's source and the command that made it; `tests/refused/` the files that must be refused.
+  `examples/` holds the timing programs and `make_blocks.rs`, which writes some of the test files. `fuzz/` is a
   workspace of its own.
 
 ## Active plan
@@ -72,10 +73,10 @@ other, so keep them consistent.
 - **Review before merge.** Run the `minnel:code-reviewer` subagent with `/minnel:premerge`
   once on the final branch diff before any merge to the main branch, not after every
   change. Re-run it only where that skill says; check any other fix against its finding
-  yourself, and new work after the last re-run against the Definition of Done. There is no
-  second reviewer; this is it. Pass `model: sonnet` when you start it. Commit the
-  reviewer's memory notes (`.claude/agent-memory/`) on the branch: in a worktree,
-  uncommitted notes are lost when the worktree is removed.
+  yourself, and new work after the last re-run against the Definition of Done. Pass
+  `model: sonnet` when you start it. Commit the reviewer's memory notes
+  (`.claude/agent-memory/`) on the branch: in a worktree, uncommitted notes are lost when
+  the worktree is removed.
 - **Verify, don't assume.** Run the commands in `CLAUDE.md` to confirm a change works,
   and check it against the Definition of Done, before reporting it done.
 

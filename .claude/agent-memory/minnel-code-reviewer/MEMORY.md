@@ -1,4 +1,3 @@
 - [Probing tools](reference_probing_tools.md) — djpeg/cjpeg/wasmtime on PATH; scratch-crate and mutation-loop method; sandbox limits
-- [Review patterns](project_review_patterns.md) — recurring kento-jpeg gaps (unlisted refusals, memory model, stale docs), dated 2026-12-21
-- [Stage results](project_stage_results.md) — what Stages 2-6 reviews probed and found; parity loops to repeat, dated 2026-12-21
-- [perf/progressive review](project_perf_progressive.md) — idct::stored differential and the 1x1/2x2 check-flag test gap, dated 2026-12-21
+- [Review patterns](project_review_patterns.md) — recurring kento-jpeg gaps (unlisted refusals, stale docs, masked failures, untested arms), dated 2026-12-21
+- [Stage results](project_stage_results.md) — parity loops to repeat, with sizes that ran clean, and where faults are likely, dated 2026-12-21

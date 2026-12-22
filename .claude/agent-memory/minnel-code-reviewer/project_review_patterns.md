@@ -12,12 +12,6 @@ Seen in the Stage 1 review and its re-run (branch feat/headers, 2026-12-21). Re-
   parameterless in libjpeg and decodes). The brief's Refused table is the source of truth, so each such refusal
   needs a line there or to be read as libjpeg reads it. Channel order in a scan is NOT one of these: djpeg 3.2.2
   refuses it too.
-- **Memory model assumes baseline means one scan.** `Header::memory` charges coefficients only for progressive
-  frames, but libjpeg-turbo holds whole-image coefficients whenever a scan has fewer channels than the frame
-  (`420-separate.jpg`, `420-mixed.jpg`, `422-separate.jpg` in the corpus). Check this when Stage 3 adds
-  non-interleaved sequential scans.
-- **A plan tick can claim more than the code does.** "A scan's components and tables defined" was ticked, but
-  only Huffman tables are checked; an undefined quantisation table passes `open` (djpeg refuses it).
 - **Numeric bounds in docs.** Recompute them from the formula at the extreme the format allows (factors 4x4,
   four channels, 65,535 a side), not from the 1x1 case the unit test uses.
 - **Comments that say "can't".** A test comment said a file can't have 101 scans that each pass the other checks;
@@ -38,18 +32,15 @@ Seen in the Stage 1 review and its re-run (branch feat/headers, 2026-12-21). Re-
   decoder must do the same; Stage 1 only checks the table exists.
 - **A generator's blind spots show as surviving mutants (Stage 5, 2026-12-21).** A test or fuzz target that builds
   files from a writer only covers what the writer emits: it never writes a ZRL that ends a band, an EOB run over 2^9,
-  a picture over 50 px. Mutate the boundary comparisons in the decoder and see which survive. Also check doc counts
-  like "At most 84" scans (`progressive` in `fuzz/src/made.rs` reaches 80 by my count).
+  a picture over 50 px. Mutate the boundary comparisons in the decoder and see which survive.
 - **Adding corpus files leaves counted prose stale (no-JFIF branch, 2026-12-21).** `tests/corpus/README.md` says "`420`
   and its ten variants" for the shared hash; count the lines with that hash in `expected.sha256` (13 with the no-JFIF
   pair) after any corpus addition. Cheap checks that held: `expect.sh` and `make.sh` run in a scratch copy of the corpus
   reproduce every hash and byte; `shasum -c expected.sha256` is meaningless (hashes are of the PPM, not the file).
 - **Workflow steps that end in `| tee -a "$GITHUB_STEP_SUMMARY"` mask failure (Time workflow, 2026-12-21).** A `run:`
-  with no `shell:` is `bash -e {0}` without pipefail, so the pipeline's status is tee's. Reproduce with
+  with no `shell:` is `bash -e {0}` without pipefail, so the pipeline's status is tee's. Check every such step in
+  `.github/workflows/`: `shell: bash`, on the step or in `defaults.run`, adds pipefail. Reproduce with
   `bash -e -c '{ echo a; false; } | tee /dev/null'` (exit 0) against `bash --noprofile --norc -eo pipefail -c ...`
-  (exit 1). Check every such step in `.github/workflows/`, since the failing command is the one the job exists for.
-  Fix confirmed on the re-run: `defaults.run.shell: bash` works, and a failure in the MIDDLE of a `{ ...; } | tee` group
-  or `for ... done | tee` loop fails too (the pipeline subshell inherits -e; tested, bash 3.2 here). Still masked: a
-  failure inside `$(...)` used as an `echo` argument (cosmetic, empty summary text).
-  Also: a new `workflow_dispatch` workflow generally can't be dispatched from a branch until the file is on the default
-  branch (as I understand GitHub; not verified here), so its first real run comes after merge.
+  (exit 1).
+- **Mutate each match arm separately (2026-12-21).** Where a flag such as `check` is passed per arm, a test can cover
+  one arm and miss the rest; a quantisation table with a 0 at the place a size depends on hides that size's refusal.
