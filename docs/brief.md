@@ -112,8 +112,9 @@ that ends before every channel has its scan. So is a coefficient past 16 bits.
 - The target is a decode time within 1.2× of zune-jpeg 0.5.17 with its vector code off, on the same machine, for
   baseline and progressive files, on aarch64 and x86_64. The figure is a judgement, not a measurement. On x86_64 it is
   for a build at `x86-64-v2`, whose SSE4.1 has the multiply the inverse DCT needs: at Rust's default `x86-64`, SSE2
-  alone, sequential files take up to 1.41 times as long, a shortfall the user accepted on 2026-12-21. Decoding is 3–16%
-  of a kento trace, as the plan measured, which says how much the target matters.
+  alone, sequential files took up to 1.41 times as long when the user accepted the shortfall on 2026-12-21; timed again
+  on 2026-12-22, up to 1.24. Decoding is 3–16% of a kento trace, as the plan measured, which says how much the target
+  matters.
 - The means are the scalar ones: a 64-bit bit buffer refilled in bulk, table-driven Huffman decoding that takes
   most symbols in one lookup, the IDCT's exact shortcuts for blocks and columns with no AC coefficients, and
   upsampling and colour conversion a row at a time into the output.
