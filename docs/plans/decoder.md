@@ -3,10 +3,9 @@
 2026-12-21. The brief is [../brief.md](../brief.md): what the crate is, the reference pixels, what is read and
 refused, and the requirements. This plan is how it gets built.
 
-**Current stage:** 7, all but done: kento's main has depended on 0.1.0 since 2026-12-21, and comic-spec's traces are
-still to be remade. Stages 1 to 4 are done and merged. One thing is owed from the stages between, and 0.1.0 was
-released without it by the user's decision: Stage 5's long fuzz run, of which 4.1 CPU-hours ran on 2026-12-21. Stage 6's
-x86_64 timings were made on 2026-12-21, after the release.
+**Current stage:** 5, for its long fuzz run, the one thing left. 0.1.0 was released without it by the user's decision;
+4.1 CPU-hours ran on 2026-12-21, and the rest is running. The other stages are done and merged: kento's main has
+depended on 0.1.0 since 2026-12-21, and remaking comic-spec's traces is now in its own backlog (Deviations).
 
 ## Shape
 
@@ -76,9 +75,10 @@ measured runs.
       smooth upsampling. What it does at a picture's edges is left to Stage 3 (Deviations, and Upsampling in docs/architecture.md).
 - [x] Confirm zune-jpeg 0.5.17, vector code off, gives every corpus hash. Where it doesn't, the committed hash
       wins and the file is listed as one the second oracle can't check.
-- [ ] Time decoding inside a kento trace on the bench's originals: decode's share of the run, and zune-jpeg's
+- [x] Time decoding inside a kento trace on the bench's originals: decode's share of the run, and zune-jpeg's
       time with vector code on and off, on aarch64 and x86_64. These are the figures Stage 6 is held to.
-      Done on aarch64; x86_64 is not measured, for want of a machine (Stage 0's results).
+      Done on aarch64 (Stage 0's results). On x86_64 decoding was timed alone, in Stage 6, and its share of a trace
+      was not measured (Deviations).
 - [x] Settle the open decisions below and record them in the brief.
 
 **Model:** Fable 5.2. The stage is small, but its decisions fix what every later stage is checked against. The
@@ -202,8 +202,8 @@ invariants.
       with the test that compares vector code on and off.
 - [x] Stage hashes and expected traces made again and looked at; the changelog says every trace of a JPEG
       changes and why.
-- [ ] Callers' committed traces remade: comic-spec's, in its own repository, when it moves to the kento release that
-      carries this.
+- Moved to comic-spec's backlog: its committed traces remade, when it moves to the kento release that carries this
+  (Deviations).
 - [x] kento's `CLAUDE.md`, architecture and fuzz target updated: the decoding exception is PNG alone.
 
 Merged in kento as [PR 85](https://github.com/tcrossland/kento/pull/85), `df610ec`; its plan,
@@ -551,6 +551,11 @@ sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06
 
 ## Deviations
 
+- **Two items settled without being done as written.** The user agreed both on 2026-12-22. Stage 0 asked for decoding's
+  share of a kento trace on x86_64, as a guide to Stage 6. Stage 6 is finished, with decoding itself timed on x86_64 and
+  the result accepted, so the share would decide nothing. Stage 7 asked for comic-spec's traces to be remade. That waits
+  on a kento release with kento-jpeg in it (0.7.0 has none) and on comic-spec moving to it from 0.3.0, neither of them
+  work in this repository.
 - **The fuzz crate's tests in the Definition of Done, review.** Light, on `72bda3b..21a6eb1`, with no `/code-review`
   before it. The reviewer (Sonnet, at low effort) found nothing above a Suggestion: to name them in `CLAUDE.md`'s
   commands too. That is done, and its review, light, on `6149664..1e7f433`, found nothing.
