@@ -1289,6 +1289,13 @@ mod tests {
             refusal(colour_of(&[adobe(1)], &[1, 2, 3, 4]))
                 .starts_with("its Adobe marker gives 4 channels the colour transform 1")
         );
+        // a transform no file should have, which zune-jpeg refuses anywhere, so the fuzz targets can't check it
+        for ids in [[1, 2, 3].as_slice(), &[1, 2, 3, 4]] {
+            assert!(
+                refusal(colour_of(&[adobe(255)], ids))
+                    .contains("channels the colour transform 255")
+            );
+        }
     }
 
     #[test]

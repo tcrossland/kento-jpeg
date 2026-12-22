@@ -57,9 +57,10 @@ pub fn checkable(file: &[u8]) -> bool {
 /// that needs a table it doesn't have, so no other file it decodes gets that refusal. Were it to stop, this would not
 /// see it: its own tests hold that refusal.
 ///
-/// It refuses an Adobe segment with a colour transform past 2, or too short to have one, wherever it is. `djpeg`
-/// passes over one that doesn't settle the colours: after the first scan, in a grey file, after a JFIF segment, or too
-/// short. So does kento-jpeg, which refuses a file whose colours need a transform it doesn't know.
+/// zune-jpeg also refuses an Adobe segment with a colour transform past 2, or too short to have one, wherever it is.
+/// `djpeg` passes over one that doesn't settle the colours: after the first scan, in a grey file, in one of three
+/// channels with a JFIF segment, or too short. So does kento-jpeg, which refuses a file whose colours need a transform
+/// it doesn't know. This would not see it accept one: its own tests hold that refusal too.
 pub fn agree(file: &[u8], pixels: &[u8]) {
     if !checkable(file) {
         return;
