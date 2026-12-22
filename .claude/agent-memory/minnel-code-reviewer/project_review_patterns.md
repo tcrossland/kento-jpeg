@@ -47,3 +47,6 @@ Seen in the Stage 1 review and its re-run (branch feat/headers, 2026-12-21). Re-
 - **Summary prose rounds a claim past its source (README "Why", 2026-12-22).** Divide out each timing summary file by
   file from the commit message's figures, and hold shortened invariants to CLAUDE.md's wording ("before anything
   proportional to it is allocated", not "before anything"). "Used only by tests and fuzz targets" forgets `examples/`.
+- **Claims about other crates (README line counts, 2026-12-22).** Check each from the registry source: `grep -rnw unsafe`
+  minus comment lines (zune-core 0.5.5 had hits only in doc comments, yet was said to use it), and leave out
+  `#[cfg(test)] mod x;` files (zune-jpeg's `*_tests.rs`) from a "before the tests" count.

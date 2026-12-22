@@ -31,7 +31,8 @@ build that must give the same bytes on a laptop, on a server and in Wasm.
   libjpeg-turbo warns or says nothing and decodes it. So is a block outside the range in which libjpeg-turbo's own
   scalar and vector code agree. No pixels are recovered from a damaged file.
 - **Small enough to read.** About 2,600 lines before the tests, with `unsafe` forbidden. Counted the same way,
-  zune-jpeg 0.5.17 is about 18,500 lines and the zune-core it depends on about 3,200, and both use `unsafe`.
+  zune-jpeg 0.5.17, which reads more kinds of file and has vector code, is about 18,000 lines and the zune-core
+  it depends on about 3,200; zune-jpeg uses `unsafe`.
 - **Written for untrusted files.** The size is checked against the caller's limits before anything proportional to
   it is allocated, and the work a file can ask for is bounded. 72 CPU-hours of fuzzing found no panic and no pixel
   that differs from a second decoder's.
@@ -116,8 +117,8 @@ vulnerabilities and how to report one in private.
 
 What stands behind that:
 
-- **No memory-unsafe code of its own.** `unsafe` is forbidden and there are no dependencies, so a fault is a
-  panic or a wrong pixel, short of a bug in the compiler or `std`.
+- **No memory-unsafe code of its own.** `unsafe` is forbidden and there are no dependencies, so a fault in it
+  can't corrupt memory, short of a bug in the compiler or `std`.
 - **Bounded memory and work.** A picture's size is checked against the caller's `Limits` from the header, a file
   may have at most 100 scans, and `Jpeg::decode`'s documentation gives the memory a file takes.
 - **Tested with overflow checks on.** The tests and the fuzz targets run a release build with them on. 72
