@@ -4,17 +4,17 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ## [Unreleased]
 
-### Changed
-
-- Sequential files decode in 14–18% less time in Wasm (`wasm32-wasip2`) and 2–4% less natively, progressive ones in
-  7–17% less in Wasm and 7–16% less natively; the pixels and refusals are unchanged.
-
 ### Added
 
-- The README's "On x86_64": build for `x86-64-v2` (SSE4.2 and POPCNT, Nehalem and Bulldozer on), which keeps decoding
-  within 1.2× of zune-jpeg's time.
+- The README's "On x86_64": build for `x86-64-v2` (SSE4.2 and POPCNT, Nehalem and Bulldozer on), which took
+  10–31% off the time of the 20 files measured on two of GitHub's runners.
 - The README's "In Wasm": build with `simd128` where the engine supports it, which took 14–33% off the time of the four
   files measured.
+
+### Changed
+
+- On an Apple M2, sequential files decode in 14–18% less time in Wasm (`wasm32-wasip2`) and 2–4% less natively,
+  progressive ones in 7–17% less in Wasm and 7–16% less natively; the pixels and refusals are unchanged.
 
 ## [0.1.0] - 2026-12-21
 

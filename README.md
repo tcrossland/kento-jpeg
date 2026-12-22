@@ -11,10 +11,10 @@ It reads baseline, extended sequential and progressive files: grey, YCbCr, RGB, 
 It is stricter than libjpeg-turbo. A file that breaks the format's rules is refused, where libjpeg-turbo warns or
 says nothing and decodes it, and no pixels are recovered from a damaged file.
 
-On an Apple M2 it takes 0.87 to 1.12 times as long as zune-jpeg 0.5.17 with its vector code off, and 0.72 to
-1.11 times in Wasm. On a GitHub runner's x86_64, built for `x86-64-v2`, it takes 0.80 to 1.10 times as long; at
-Rust's default `x86-64` it takes up to 1.41 times (see [On x86_64](#on-x86_64)). `cargo run --release --example time --
-<file.jpg>...` times the two on any files.
+On an Apple M2 it takes 0.84 to 1.11 times as long as zune-jpeg 0.5.17 with its vector code off, and 0.67 to
+0.96 times in Wasm. On two GitHub runners' x86_64 CPUs, built for `x86-64-v2`, it takes 0.81 to 1.16 times as long,
+and on three at Rust's default `x86-64` up to 1.24 times (see [On x86_64](#on-x86_64)). `cargo run --release --example
+time -- <file.jpg>...` times the two on any files.
 
 ## Use
 
@@ -51,9 +51,9 @@ it is damaged: a Huffman table has more codes than its lengths have room for (by
 
 Build for `x86-64-v2` or later. Rust's default `x86-64` allows SSE2 alone, which has no instruction to multiply four
 32-bit integers at once, and the inverse DCT is made of such multiplies. `x86-64-v2` adds SSE3, SSSE3, SSE4.1,
-SSE4.2, POPCNT and CMPXCHG16B, and SSE4.1's `pmulld` is the multiply. On a GitHub runner's AMD EPYC 7763 that took
-the slowest sequential files from 1.41 times zune-jpeg's time to 1.10. The pixels are the same at every level. In
-the program that depends on kento-jpeg:
+SSE4.2, POPCNT and CMPXCHG16B, and SSE4.1's `pmulld` is the multiply. On GitHub runners with an AMD EPYC 9V74 and
+an Intel Xeon 8573C that took 14 to 31% off the time of sequential files and 10 to 17% off progressive ones. The
+pixels are the same at every level. In the program that depends on kento-jpeg:
 
 ```toml
 # .cargo/config.toml: every x86_64 target, and nothing else
