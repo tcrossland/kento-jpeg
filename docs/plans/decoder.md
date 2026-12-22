@@ -3,9 +3,9 @@
 2026-12-21. The brief is [../brief.md](../brief.md): what the crate is, the reference pixels, what is read and
 refused, and the requirements. This plan is how it gets built.
 
-**Current stage:** 5, for its long fuzz run, the one thing left. 0.1.0 was released without it by the user's decision;
-4.1 CPU-hours ran on 2026-12-21, and the rest is running. The other stages are done and merged: kento's main has
-depended on 0.1.0 since 2026-12-21, and remaking comic-spec's traces is now in its own backlog (Deviations).
+**Current stage:** 5, for its long fuzz run, the one thing left. 0.1.0 was released without it by the user's decision,
+and it is running; Deviations has the hours so far. The other stages are done and merged: kento's main has depended on
+0.1.0 since 2026-12-21, and remaking comic-spec's traces is left to that repository (Deviations).
 
 ## Shape
 
@@ -202,8 +202,7 @@ invariants.
       with the test that compares vector code on and off.
 - [x] Stage hashes and expected traces made again and looked at; the changelog says every trace of a JPEG
       changes and why.
-- Moved to comic-spec's backlog: its committed traces remade, when it moves to the kento release that carries this
-  (Deviations).
+- Left to comic-spec: its committed traces remade, when it moves to the kento release that carries this (Deviations).
 - [x] kento's `CLAUDE.md`, architecture and fuzz target updated: the decoding exception is PNG alone.
 
 Merged in kento as [PR 85](https://github.com/tcrossland/kento/pull/85), `df610ec`; its plan,
@@ -555,7 +554,10 @@ sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06
   share of a kento trace on x86_64, as a guide to Stage 6. Stage 6 is finished, with decoding itself timed on x86_64 and
   the result accepted, so the share would decide nothing. Stage 7 asked for comic-spec's traces to be remade. That waits
   on a kento release with kento-jpeg in it (0.7.0 has none) and on comic-spec moving to it from 0.3.0, neither of them
-  work in this repository.
+  work in this repository. The item for comic-spec's backlog is on its `docs/backlog-kento-jpeg` branch, not yet merged.
+  Review: light, on `dd2ff50..f25cca5`. The reviewer (Sonnet, at low effort) found no Critical finding and one Warning,
+  that this plan had the item in that backlog already; the wording is mended as it suggested, with no re-run. CI passed
+  on all four platforms on `dd2ff50`, and only this plan has changed since.
 - **The fuzz crate's tests in the Definition of Done, review.** Light, on `72bda3b..21a6eb1`, with no `/code-review`
   before it. The reviewer (Sonnet, at low effort) found nothing above a Suggestion: to name them in `CLAUDE.md`'s
   commands too. That is done, and its review, light, on `6149664..1e7f433`, found nothing.
