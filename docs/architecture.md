@@ -246,8 +246,8 @@ coefficients is the same idea, a column at a time.
 
 - **The corpus** (`tests/corpus/`): a file for each thing read, with the hash of `djpeg` 3.2.2's output for each
   in `expected.sha256`, or, for the three CMYK and YCCK files, of zune-jpeg 0.5.17's pixels in
-  `expected-four.sha256`. Every file must decode to its hash. `expect.sh` hashes each file with `djpeg`'s vector
-  code and without it, and fails if they differ.
+  `expected-four.sha256`. Every file must decode to its hash. `expect.sh` hashes each of the others with `djpeg`'s
+  vector code and without it, and fails if the two differ.
 - **Chosen blocks:** `tests/support/writer.rs` writes a file from its coefficients. `examples/make_blocks.rs`
   makes with it the corpus's and the refusals' files at each bound of the IDCT, and `tests/decode.rs` files that
   break one rule each.
