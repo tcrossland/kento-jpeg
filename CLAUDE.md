@@ -32,6 +32,7 @@ the whole document into every turn).
 
 - Build: `cargo build --release`
 - Test: `cargo test`
+- Test the fuzz crate: `cargo test --locked --manifest-path fuzz/Cargo.toml --target-dir target --lib`
 - Lint / format: `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`
 - Run: none; it is a library.
 
