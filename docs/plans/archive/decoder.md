@@ -941,3 +941,7 @@ sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06
   `cargo test` (3 passed), `cargo test --profile checked` (3 passed), `cargo test --target wasm32-wasip2` under
   Wasmtime 51.0.2 (3 passed), `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`, all clean.
   CI has not run: the repository has no remote.
+
+## Corrections
+
+- 2026-12-22 — retro: 1 escaped of 3 fixes since 484f20a
