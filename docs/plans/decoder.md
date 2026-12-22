@@ -3,9 +3,9 @@
 2026-12-21. The brief is [../brief.md](../brief.md): what the crate is, the reference pixels, what is read and
 refused, and the requirements. This plan is how it gets built.
 
-**Current stage:** 5, for its long fuzz run, the one thing left. 0.1.0 was released without it by the user's decision,
-and it is running; Deviations has the hours so far. The other stages are done and merged: kento's main has depended on
-0.1.0 since 2026-12-21, and remaking comic-spec's traces is left to that repository (Deviations).
+**Current stage:** none left. The last item, Stage 5's long fuzz run, finished on 2026-12-22; 0.1.0 had been released
+without it by the user's decision. kento's main has depended on 0.1.0 since 2026-12-21, and remaking comic-spec's traces
+is left to that repository (Deviations).
 
 ## Shape
 
@@ -168,9 +168,9 @@ the standard most often got wrong, and the errors are small and far from their c
       script and coefficients chosen by the input).
 - [x] Limits under test: a file at each limit is read and one past it refused, from the header where the brief
       says so. The scan limit's worst case timed and recorded.
-- [ ] A run of each of the three targets for an agreed time (proposed: 24 CPU-hours each), and a scheduled fuzz job in CI.
-      The job is written. A first long run gave `open_decode` 2.6 CPU-hours, `agree` 1.4 and `agree_made` 0.1, and
-      was stopped there (Stage 5's results).
+- [x] A run of each of the three targets for an agreed time (proposed: 24 CPU-hours each), and a scheduled fuzz job in CI.
+      Each has had its 24 CPU-hours, with no fault found in the decoder (Stage 5's results). The job is written, and
+      its first scheduled run is still to come.
 - [x] Every `Error` message read through once for plain words; every public item documented with its `# Errors`.
 
 **Model:** Opus 5.5. The fuzz targets are simple; judging what a disagreement means is not.
@@ -410,7 +410,7 @@ holds the file to the same coefficients stored in the plainest way, which checks
 
 **Where zune-jpeg 0.5.17 differs.** Beside luma four blocks tall in a unit, it refuses an interleaved scan of later DC
 bits that names a DC table never defined. Such a scan uses no table, and `djpeg` decodes the file, so `agree` leaves
-out that refusal and no other. Nothing else differed.
+out that refusal. The long run found two more, left out since (Deviations). Nothing else differed.
 
 **Against `djpeg`.** Of 6,000 made files, 4,568 decode and the rest are out of range. `djpeg` gives the same pixels
 for the 4,215 it can convert to RGB, with its vector code and without, the four-block layouts among them. After the
@@ -439,6 +439,13 @@ so execution counts are known only for the last round of each: `agree` ran 12,10
 `open_decode` 2,679,248 in 2.3 and `agree_made` 147,885 in one. No panic, no disagreement, no timeout and no
 out-of-memory; nothing was left in `fuzz/artifacts/`. The saved inputs grew to 4,810 for `open_decode`, 2,254 for
 `agree` and 4,203 for `agree_made`. `agree_made` had a single one-minute round, so it is the least tested.
+
+**The long run, finished.** It went on from there late on 2026-12-21 and ended at 10:11 on 2026-12-22, on the same Mac
+with seven workers, on `3301b0e`, `cfb624f` and `823975d`, between which the decoder didn't change, only a test in
+`src/`. CPU time in all, counted as before: `open_decode` 24.1 hours, `agree` 24.0 and `agree_made` 24.1. The first 4.1
+of the 72 were on `ad8b696`, before Stage 6's last changes to the decoder; the other 68.1 were on the decoder as it is.
+No panic, no wrong pixel, no timeout and no out-of-memory. `agree` stopped twice, each time on a file that zune-jpeg
+refuses and `djpeg` decodes as kento-jpeg does (Deviations).
 
 ## Stage 6's results
 
