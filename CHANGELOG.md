@@ -13,6 +13,7 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 - The README's "Why" and "When to use something else": what the crate is for, and where another decoder serves
   better.
 - `SECURITY.md`: which faults count as vulnerabilities, and how to report one in private.
+- The README's "Security": what the crate's safety rests on, and what it lacks.
 
 ### Changed
 

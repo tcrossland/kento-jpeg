@@ -108,6 +108,26 @@ An engine without SIMD refuses to compile a module built so, even if it never de
   refuses them.
 - **For scaled decoding, output other than 8-bit RGB, or reading a file a piece at a time:** none is here.
 
+## Security
+
+kento-jpeg is written for files it has no reason to trust. [SECURITY.md](SECURITY.md) says which faults count as
+vulnerabilities and how to report one in private.
+
+What stands behind that:
+
+- **No memory-unsafe code of its own.** `unsafe` is forbidden and there are no dependencies, so a fault is a
+  panic or a wrong pixel, short of a bug in the compiler or `std`.
+- **Bounded memory and work.** A picture's size is checked against the caller's `Limits` from the header, a file
+  may have at most 100 scans, and `Jpeg::decode`'s documentation gives the memory a file takes.
+- **Tested with overflow checks on.** The tests and the fuzz targets run a release build with them on. 72
+  CPU-hours of fuzzing on three targets found no panic, no overflow and no pixel that differs from zune-jpeg's.
+
+What it lacks:
+
+- **No independent audit.** One person maintains the crate, and its first release was on 2026-12-21.
+- **Overflow checks in your build.** Rust leaves them off in a release build, so an overflow the tests and the
+  fuzzing missed would wrap there, not panic. Set `overflow-checks = true` in your release profile to keep them.
+
 ## More
 
 - [`docs/brief.md`](docs/brief.md): what it reads, what it refuses and why it exists.
