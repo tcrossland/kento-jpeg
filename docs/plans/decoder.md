@@ -551,6 +551,9 @@ sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06
 
 ## Deviations
 
+- **The fuzz crate's tests in the Definition of Done, review.** Light, on `72bda3b..21a6eb1`, with no `/code-review`
+  before it. The reviewer (Sonnet, at low effort) found nothing above a Suggestion: to name them in `CLAUDE.md`'s
+  commands too, which is left to the user.
 - **zune-jpeg's refusals of Adobe segments, review.** Standard, on `59d6c15..cfb624f`. `/code-review` (medium) found no
   important issue. The reviewer (Sonnet, at medium effort, 4 min, 57,000 tokens) found no Critical finding or Warning.
   It put Adobe segments of five transforms, short and long, in three places in the corpus files under 200 KB: all 4,570
