@@ -4,16 +4,17 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-22
+
 ### Added
 
 - The README's "On x86_64": build for `x86-64-v2` (SSE4.2 and POPCNT, Nehalem and Bulldozer on), which took
   10–31% off the time of the 20 files measured on two of GitHub's runners.
 - The README's "In Wasm": build with `simd128` where the engine supports it, which took 14–33% off the time of the four
   files measured.
-- The README's "Why" and "When to use something else": what the crate is for, and where another decoder serves
-  better.
+- The README's "Why", "When to use something else" and "Security": what the crate is for, where another decoder
+  serves better, and what its safety rests on and lacks.
 - `SECURITY.md`: which faults count as vulnerabilities, and how to report one in private.
-- The README's "Security": what the crate's safety rests on, and what it lacks.
 
 ### Changed
 

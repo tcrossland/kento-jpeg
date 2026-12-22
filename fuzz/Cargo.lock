@@ -55,7 +55,7 @@ dependencies = [
 
 [[package]]
 name = "kento-jpeg"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "kento-jpeg-fuzz"

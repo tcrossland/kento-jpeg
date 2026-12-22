@@ -43,7 +43,7 @@ It needs Rust 1.100 or later.
 
 ```toml
 [dependencies]
-kento-jpeg = "0.1.0"
+kento-jpeg = "0.1.1"
 ```
 
 `open` reads the headers and checks the picture's size against the caller's limits, and `decode` gives the

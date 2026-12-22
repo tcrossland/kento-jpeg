@@ -1,6 +1,6 @@
 [package]
 name = "kento-jpeg"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.100"
 description = "A scalar JPEG decoder in integers, with no dependencies and no unsafe: the same bytes on every platform."
