@@ -47,3 +47,11 @@ Checked 2026-12-21 on the maintainer's macOS machine.
   <sha> bench | tar -x -C <scratch>/kento`, clone its cache with `cp -Rc` (APFS, instant) to
   `<scratch>/kento/target/bench/originals`, delete entries to force a museum fetch, and run
   `python3 -I -B examples/time_files.py <scratch>/kento <scratch>/files`. kento's cache has the recorded originals only.
+
+## Probing `fuzz/`'s `agree` without touching `fuzz/` (2026-12-22)
+
+Copy `fuzz/{Cargo.toml,Cargo.lock,src}` to `$S/p`, point the `kento-jpeg` path at the worktree, copy
+`tests/support/writer.rs` to `$S/tests/support/` (`made` includes it by relative path), add an example, and run with
+`--offline --release --target-dir $S/t`. Compare with `djpeg -rgb`, or grey files look as if they differ.
+Splicing Adobe APP14 variants into each corpus file (at the start, before SOS, before EOI) found no disagreement.
+The fuzz crate's `--lib` tests read the whole corpus: run them on any corpus addition (once broke CI on main).
