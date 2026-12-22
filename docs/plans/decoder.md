@@ -552,10 +552,11 @@ sailing boats at `x86-64-v3`, whose first pass read 0.95 to 0.96 and second 1.06
 ## Deviations
 
 - **zune-jpeg's refusals of Adobe segments, review.** Standard, on `59d6c15..cfb624f`. `/code-review` (medium) found no
-  important issue. The reviewer (Sonnet, at medium effort, 4 min, 57,000 tokens) found no Critical finding or Warning. It
-  put Adobe segments of five transforms, short and long, in three places in the corpus files under 200 KB: all 4,570 that decode pass
-  `agree`, and `djpeg` gives the same pixels for those it can convert. Its three Suggestions are taken: a test that
-  kento-jpeg refuses a transform of 255 where it settles the colours, and two corrections to a comment.
+  important issue. The reviewer (Sonnet, at medium effort, 4 min, 57,000 tokens) found no Critical finding or Warning.
+  It put Adobe segments of five transforms, short and long, in three places in the corpus files under 200 KB: all 4,570
+  that decode pass `agree`, and `djpeg` gives the same pixels for those it can convert. Its three Suggestions are
+  taken: a test that kento-jpeg refuses a transform of 255 where it settles the colours, and two corrections to a
+  comment.
 - **The long run stopped on an Adobe segment.** On 2026-12-22, on `3301b0e`, `agree` made a four-channel file with an
   Adobe segment after its scan, whose colour transform is 255. zune-jpeg refuses it; kento-jpeg had settled the colours
   and passes over it. `djpeg` does too: the same segment in 4:2:0 and grey files, sequential and progressive, before a
