@@ -30,7 +30,8 @@ build that must give the same bytes on a laptop, on a server and in Wasm.
 - **A refusal, never a guess.** A file that breaks the format's rules is refused, with the reason and the byte, where
   libjpeg-turbo warns or says nothing and decodes it. So is a block outside the range in which libjpeg-turbo's own
   scalar and vector code agree. No pixels are recovered from a damaged file.
-- **Small enough to read.** About 2,600 lines, with `unsafe` forbidden.
+- **Small enough to read.** About 2,600 lines before the tests, with `unsafe` forbidden. Counted the same way,
+  zune-jpeg 0.5.17 is about 18,500 lines and the zune-core it depends on about 3,200, and both use `unsafe`.
 - **Written for untrusted files.** The size is checked against the caller's limits before anything proportional to
   it is allocated, and the work a file can ask for is bounded. 72 CPU-hours of fuzzing found no panic and no pixel
   that differs from a second decoder's.
